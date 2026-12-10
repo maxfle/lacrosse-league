@@ -40,6 +40,10 @@ export async function createTeamFixture() {
       return { id, email };
     },
 
+    async addCoach(userId: string) {
+      await pool.query('INSERT INTO program_coaches (program_id, user_id) VALUES ($1, $2)', [programId, userId]);
+    },
+
     async addPlayer({ email = `${randomUUID()}@example.com`, userId = null as string | null } = {}) {
       const id = await insertId(
         `INSERT INTO players (program_id, user_id, first_name, last_name, jersey_number, position, grad_year, invite_email)

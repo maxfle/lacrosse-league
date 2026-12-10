@@ -5,7 +5,9 @@ import {
   getPlayerStats,
   getTeamRoster,
   getPlayersForUser,
+  getEmailSharing,
   setEmailVisibility,
+  setEmailApproval,
   linkPlayerRecords,
 } from './players';
 import { verifyEmail } from './users';
@@ -46,14 +48,27 @@ describe('public roster email', () => {
     expect(row).not.toHaveProperty('user_id');
   });
 
-  it('shows the email once the player makes it public', async () => {
+  it('stays hidden until both the player and a coach agree', async () => {
     const user = await team.addUser();
     const player = await team.addPlayer({ email: user.email, userId: user.id });
+    const publicEmail = async () => (await getTeamRoster(team.teamId))[0].email;
 
     expect(await setEmailVisibility(user.id, player.id, true)).toBe(true);
+    expect(await publicEmail()).toBeNull();
 
-    expect((await getTeamRoster(team.teamId))[0].email).toBe(user.email);
-    expect(await getPlayersForUser(user.id)).toEqual([{ id: player.id, email_public: true }]);
+    await setEmailApproval(player.id, true);
+    expect(await publicEmail()).toBe(user.email);
+
+    await setEmailVisibility(user.id, player.id, false);
+    expect(await publicEmail()).toBeNull();
+  });
+
+  it('is not published by coach approval alone', async () => {
+    const player = await team.addPlayer();
+
+    await setEmailApproval(player.id, true);
+
+    expect((await getTeamRoster(team.teamId))[0].email).toBeNull();
   });
 
   it("does not let someone else change a player's setting", async () => {
@@ -62,6 +77,23 @@ describe('public roster email', () => {
 
     expect(await setEmailVisibility(other.id, player.id, true)).toBe(false);
     expect((await getTeamRoster(team.teamId))[0].email).toBeNull();
+  });
+});
+
+describe('who sees the email sharing controls', () => {
+  it('gives the owner and the program coach the settings, and nobody else', async () => {
+    const owner = await team.addUser();
+    const coach = await team.addUser({ role: 'coach' });
+    const outsider = await team.addUser({ role: 'coach' });
+    await team.addCoach(coach.id);
+    const player = await team.addPlayer({ email: owner.email, userId: owner.id });
+    const base = { requested: false, approved: false, email: owner.email };
+
+    expect(await getEmailSharing({ id: owner.id, role: 'player' }, player.id))
+      .toEqual({ ...base, isOwner: true, canApprove: false });
+    expect(await getEmailSharing({ id: coach.id, role: 'coach' }, player.id))
+      .toEqual({ ...base, isOwner: false, canApprove: true });
+    expect(await getEmailSharing({ id: outsider.id, role: 'coach' }, player.id)).toBeNull();
   });
 });
 

@@ -8,6 +8,14 @@ import {
 import api from '../api/axios';
 import { useAuthStore } from '../store/authStore';
 
+interface EmailSharing {
+  isOwner: boolean;
+  canApprove: boolean;
+  requested: boolean;
+  approved: boolean;
+  email: string;
+}
+
 export default function PlayerPage() {
   const { playerId } = useParams();
   const [player, setPlayer] = useState<any>(null);
@@ -15,23 +23,25 @@ export default function PlayerPage() {
   const [season, setSeason] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const role = useAuthStore((s) => s.user?.role);
-  // null unless the logged-in player owns this page
-  const [emailPublic, setEmailPublic] = useState<boolean | null>(null);
+  // null unless this user is the player or may approve their email sharing
+  const [sharing, setSharing] = useState<EmailSharing | null>(null);
 
   useEffect(() => {
-    setEmailPublic(null);
-    if (role !== 'player') return;
-    api.get<{ id: string; email_public: boolean }[]>('/players/me').then((r) => {
-      const own = r.data.find((p) => p.id === playerId);
-      if (own) setEmailPublic(own.email_public);
-    });
+    setSharing(null);
+    if (!role) return;
+    api.get<EmailSharing>(`/players/${playerId}/email-sharing`)
+      .then((r) => setSharing(r.data))
+      .catch(() => setSharing(null));
   }, [playerId, role]);
 
-  const toggleEmail = async (isPublic: boolean) => {
-    await api.patch(`/players/${playerId}/email-visibility`, { isPublic });
-    setEmailPublic(isPublic);
-    const r = await api.get(`/players/${playerId}`);
-    setPlayer(r.data);
+  const updateSharing = async (path: string, body: object) => {
+    await api.patch(`/players/${playerId}/${path}`, body);
+    const [profile, settings] = await Promise.all([
+      api.get(`/players/${playerId}`),
+      api.get<EmailSharing>(`/players/${playerId}/email-sharing`),
+    ]);
+    setPlayer(profile.data);
+    setSharing(settings.data);
   };
 
   useEffect(() => {
@@ -110,12 +120,29 @@ export default function PlayerPage() {
               <a href={`mailto:${player.email}`}>{player.email}</a>
             </Typography>
           )}
-          {emailPublic !== null && (
-            <FormControlLabel
-              sx={{ mt: 1 }}
-              control={<Switch checked={emailPublic} onChange={(e) => toggleEmail(e.target.checked)} />}
-              label="Show my email publicly"
-            />
+          {sharing?.isOwner && (
+            <Box sx={{ mt: 1 }}>
+              <FormControlLabel
+                control={<Switch checked={sharing.requested} onChange={(e) => updateSharing('email-visibility', { isPublic: e.target.checked })} />}
+                label="Show my email publicly"
+              />
+              {sharing.requested && !sharing.approved && (
+                <Typography variant="caption" display="block" color="text.secondary">
+                  Waiting for your coach to approve. Your email is still hidden.
+                </Typography>
+              )}
+            </Box>
+          )}
+          {sharing?.canApprove && (
+            <Box sx={{ mt: 1 }}>
+              <FormControlLabel
+                control={<Switch checked={sharing.approved} onChange={(e) => updateSharing('email-approval', { approved: e.target.checked })} />}
+                label={`Approve sharing ${sharing.email}`}
+              />
+              <Typography variant="caption" display="block" color="text.secondary">
+                {sharing.requested ? 'The player has asked to show this email.' : 'The player has not asked to show this email.'}
+              </Typography>
+            </Box>
           )}
         </Box>
         <Button variant="outlined" color="secondary" component={RouterLink} to={`/recruitment/${playerId}`}>

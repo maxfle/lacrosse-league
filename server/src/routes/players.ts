@@ -4,7 +4,8 @@ import { parse } from 'csv-parse/sync';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
 import { sendPlayerInviteEmail } from '../utils/email';
-import { getPlayerStats, getPlayersForUser, setEmailVisibility, linkPlayerRecords } from '../db/players';
+import { getPlayerStats, getPlayersForUser, setEmailVisibility, linkPlayerRecords, setEmailApproval, getEmailSharing } from '../db/players';
+import { canManagePlayer } from '../db/permissions';
 
 export const playerRouter = Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -34,6 +35,35 @@ playerRouter.patch('/:playerId/email-visibility', requireAuth, requireRole('play
   }
 });
 
+// GET /api/players/:playerId/email-sharing — for the player and whoever can approve
+playerRouter.get('/:playerId/email-sharing', requireAuth, requireApproved, async (req: Request, res: Response) => {
+  try {
+    const sharing = await getEmailSharing(req.user!, req.params.playerId);
+    if (!sharing) return res.status(403).json({ error: 'Not authorized' });
+    return res.json(sharing);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// PATCH /api/players/:playerId/email-approval — coach allows or blocks sharing
+playerRouter.patch('/:playerId/email-approval', requireAuth, requireRole('coach', 'admin', 'super_admin'), requireApproved, async (req: Request, res: Response) => {
+  const { approved } = req.body;
+  if (typeof approved !== 'boolean') return res.status(400).json({ error: 'approved must be true or false' });
+
+  try {
+    if (!(await canManagePlayer(req.user!, req.params.playerId))) {
+      return res.status(403).json({ error: 'Not authorized for this player' });
+    }
+    await setEmailApproval(req.params.playerId, approved);
+    return res.json({ approved });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
 // GET /api/players/:playerId — public player profile
 playerRouter.get('/:playerId', async (req: Request, res: Response) => {
   const { playerId } = req.params;
@@ -41,7 +71,7 @@ playerRouter.get('/:playerId', async (req: Request, res: Response) => {
     const result = await pool.query(
       `SELECT pl.id, pl.first_name, pl.last_name, pl.jersey_number, pl.position, pl.grad_year,
         pl.program_id, p.school_name,
-        CASE WHEN pl.email_public THEN pl.invite_email END AS email
+        CASE WHEN pl.email_public AND pl.email_coach_approved THEN pl.invite_email END AS email
        FROM players pl
        JOIN programs p ON p.id = pl.program_id
        WHERE pl.id = $1 AND pl.is_active = true`,

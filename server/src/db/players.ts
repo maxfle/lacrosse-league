@@ -1,4 +1,5 @@
 import { pool } from './pool';
+import { Actor, canManagePlayer } from './permissions';
 
 export interface PlayerStatLine {
   game_date: Date;
@@ -50,7 +51,7 @@ export async function getTeamRoster(teamId: string): Promise<RosterRow[]> {
   const result = await pool.query<RosterRow>(
     `SELECT pl.id, pl.first_name, pl.last_name, pl.jersey_number, pl.position, pl.grad_year,
       re.season_year,
-      CASE WHEN pl.email_public THEN pl.invite_email END AS email,
+      CASE WHEN pl.email_public AND pl.email_coach_approved THEN pl.invite_email END AS email,
       rp.is_public AS has_public_recruitment_profile
      FROM roster_entries re
      JOIN players pl ON pl.id = re.player_id
@@ -88,4 +89,40 @@ export async function linkPlayerRecords(userId: string): Promise<void> {
        AND pl.user_id IS NULL AND LOWER(pl.invite_email) = LOWER(u.email)`,
     [userId]
   );
+}
+
+export async function setEmailApproval(playerId: string, approved: boolean): Promise<boolean> {
+  const result = await pool.query(
+    'UPDATE players SET email_coach_approved = $1, updated_at = NOW() WHERE id = $2 RETURNING id',
+    [approved, playerId]
+  );
+  return result.rows.length > 0;
+}
+
+export interface EmailSharing {
+  isOwner: boolean;
+  canApprove: boolean;
+  requested: boolean;
+  approved: boolean;
+  email: string;
+}
+
+/** Null for anyone who is neither the player nor allowed to approve. */
+export async function getEmailSharing(actor: Actor, playerId: string): Promise<EmailSharing | null> {
+  const result = await pool.query<{ user_id: string | null; invite_email: string; email_public: boolean; email_coach_approved: boolean }>(
+    'SELECT user_id, invite_email, email_public, email_coach_approved FROM players WHERE id = $1',
+    [playerId]
+  );
+  const player = result.rows[0];
+  if (!player) return null;
+  const isOwner = player.user_id === actor.id;
+  const canApprove = await canManagePlayer(actor, playerId);
+  if (!isOwner && !canApprove) return null;
+  return {
+    isOwner,
+    canApprove,
+    requested: player.email_public,
+    approved: player.email_coach_approved,
+    email: player.invite_email,
+  };
 }
