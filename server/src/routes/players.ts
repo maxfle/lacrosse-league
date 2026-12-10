@@ -4,6 +4,7 @@ import { parse } from 'csv-parse/sync';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
 import { sendPlayerInviteEmail } from '../utils/email';
+import { getPlayerStats } from '../db/players';
 
 export const playerRouter = Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -34,29 +35,7 @@ playerRouter.get('/:playerId/stats', async (req: Request, res: Response) => {
   const { season } = req.query;
 
   try {
-    let query = `
-      SELECT
-        pgs.*,
-        g.game_date, g.is_in_state, g.season_year,
-        CASE WHEN g.home_team_id = pgs.team_id THEN ap.school_name ELSE hp.school_name END AS opponent
-      FROM player_game_stats pgs
-      JOIN games g ON g.id = pgs.game_id
-      JOIN teams ht ON ht.id = g.home_team_id
-      JOIN programs hp ON hp.id = ht.program_id
-      JOIN teams at ON at.id = g.away_team_id
-      JOIN programs ap ON ap.id = at.program_id
-      WHERE pgs.player_id = $1 AND g.status = 'completed'
-    `;
-    const params: (string | number)[] = [playerId];
-
-    if (season) {
-      query += ` AND EXTRACT(YEAR FROM g.game_date) = $2`;
-      params.push(Number(season));
-    }
-
-    query += ' ORDER BY g.game_date DESC';
-    const result = await pool.query(query, params);
-    return res.json(result.rows);
+    return res.json(await getPlayerStats(playerId, Number(season) || undefined));
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
