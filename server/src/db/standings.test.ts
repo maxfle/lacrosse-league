@@ -1,19 +1,28 @@
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { getStandings } from './standings';
 import { pool } from './pool';
 
-// Fixture from the seeded Arizona data: one conference with completed
-// conference games, so win/loss percentage is actually computed.
-const CONFERENCE_ID = '5ce0bb98-7e9d-4731-aa62-3d9c11e533cf';
+// Relies on the Arizona seed data (npm run db:seed:arizona).
 const SEASON_YEAR = 2026;
 
 describe('getStandings', () => {
+  let conferenceId: string;
+
+  beforeAll(async () => {
+    const result = await pool.query(
+      `SELECT c.id FROM conferences c
+       JOIN leagues l ON l.id = c.league_id
+       WHERE l.name = 'Arizona Lacrosse League' AND c.name = 'Upper Conference'`
+    );
+    conferenceId = result.rows[0].id;
+  });
+
   afterAll(async () => {
     await pool.end();
   });
 
   it('returns one row per team, sorted by conference win percentage descending', async () => {
-    const rows = await getStandings(CONFERENCE_ID, SEASON_YEAR);
+    const rows = await getStandings(conferenceId, SEASON_YEAR);
 
     expect(rows.length).toBeGreaterThan(0);
 

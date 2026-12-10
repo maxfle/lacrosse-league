@@ -23,12 +23,21 @@ const REAL_GAMES = [
   { date: '2026-04-17', homeTeam: 'Boulder Creek', awayTeam: 'Corona del Sol', homeScore: 9, awayScore: 7, ot: false },
 ];
 
-// All unique team names from real data
-const ALL_TEAM_NAMES = [
-  'Brophy Prep', 'Notre Dame Prep', 'Corona del Sol', 'Boulder Creek',
-  'Desert Vista', 'Pinnacle', 'Chandler', 'Higley', 'Oro Valley',
-  'Arcadia', 'Scottsdale', 'Brophy Prep II', 'Catalina Foothills',
-  'Cactus', 'Cactus Shadows',
+const CONFERENCES = [
+  {
+    name: 'Upper Conference',
+    teams: [
+      'Arcadia', 'Brophy Prep', 'Corona del Sol', 'Higley', 'Oro Valley', 'Scottsdale',
+      'Boulder Creek', 'Chandler', 'Desert Vista', 'Notre Dame Prep', 'Pinnacle',
+    ],
+  },
+  {
+    name: 'Lower Conference',
+    teams: [
+      'Brophy Prep II', 'Cactus Shadows', 'Catalina Foothills', 'Cactus',
+      'Desert Vista II', 'Salpointe',
+    ],
+  },
 ];
 
 const daysFromNow = (d: number, hour = 19) => {
@@ -84,31 +93,37 @@ async function seedArizona() {
       await client.query(`DELETE FROM leagues WHERE id = $1`, [leagueId]);
     }
 
-    // Create league & conference
+    // Create league, conferences, programs & teams
     const leagueId = (await client.query(
       `INSERT INTO leagues (name, sport, state) VALUES ('Arizona Lacrosse League', 'boys_lacrosse', 'AZ') RETURNING id`
     )).rows[0].id;
 
-    const conferenceId = (await client.query(
-      `INSERT INTO conferences (league_id, name, level, display_order) VALUES ($1, 'Upper Conference', 'varsity', 1) RETURNING id`,
-      [leagueId]
-    )).rows[0].id;
-
     const seasonYear = 2026;
-
-    // Create all programs & teams
     const teamMap = new Map<string, string>();
-    for (const name of ALL_TEAM_NAMES) {
-      const progId = (await client.query(
-        `INSERT INTO programs (league_id, school_name, city, state) VALUES ($1, $2, 'Phoenix', 'AZ') RETURNING id`,
-        [leagueId, name]
+    const conferenceOf = new Map<string, string>();
+
+    for (const [index, conference] of CONFERENCES.entries()) {
+      const conferenceId = (await client.query(
+        `INSERT INTO conferences (league_id, name, level, display_order) VALUES ($1, $2, 'varsity', $3) RETURNING id`,
+        [leagueId, conference.name, index + 1]
       )).rows[0].id;
-      const teamId = (await client.query(
-        `INSERT INTO teams (program_id, conference_id, season_year) VALUES ($1, $2, $3) RETURNING id`,
-        [progId, conferenceId, seasonYear]
-      )).rows[0].id;
-      teamMap.set(name, teamId);
+
+      for (const name of conference.teams) {
+        const progId = (await client.query(
+          `INSERT INTO programs (league_id, school_name, city, state) VALUES ($1, $2, 'Phoenix', 'AZ') RETURNING id`,
+          [leagueId, name]
+        )).rows[0].id;
+        const teamId = (await client.query(
+          `INSERT INTO teams (program_id, conference_id, season_year) VALUES ($1, $2, $3) RETURNING id`,
+          [progId, conferenceId, seasonYear]
+        )).rows[0].id;
+        teamMap.set(name, teamId);
+        conferenceOf.set(name, conferenceId);
+      }
     }
+
+    const isConferenceGame = (home: string, away: string) =>
+      conferenceOf.get(home) === conferenceOf.get(away);
 
     const splitScore = (total: number, periods: number) => {
       const q = new Array(periods).fill(0);
@@ -127,8 +142,8 @@ async function seedArizona() {
 
       const gameId = (await client.query(
         `INSERT INTO games (home_team_id, away_team_id, game_date, game_type, is_conference, is_in_state, status)
-         VALUES ($1, $2, $3, 'regular_season', true, true, 'completed') RETURNING id`,
-        [homeId, awayId, gameDate]
+         VALUES ($1, $2, $3, 'regular_season', $4, true, 'completed') RETURNING id`,
+        [homeId, awayId, gameDate, isConferenceGame(g.homeTeam, g.awayTeam)]
       )).rows[0].id;
 
       const homeQ = splitScore(g.homeScore, periods);
@@ -148,13 +163,13 @@ async function seedArizona() {
       if (!homeId || !awayId) continue;
       await client.query(
         `INSERT INTO games (home_team_id, away_team_id, game_date, game_type, is_conference, is_in_state, status)
-         VALUES ($1, $2, $3, 'regular_season', true, true, 'scheduled')`,
-        [homeId, awayId, daysFromNow(g.days)]
+         VALUES ($1, $2, $3, 'regular_season', $4, true, 'scheduled')`,
+        [homeId, awayId, daysFromNow(g.days), isConferenceGame(g.homeTeam, g.awayTeam)]
       );
     }
 
     await client.query('COMMIT');
-    console.log(`Seeded: ${REAL_GAMES.length} real completed games, ${UPCOMING_GAMES.length} upcoming games, ${ALL_TEAM_NAMES.length} teams.`);
+    console.log(`Seeded: ${REAL_GAMES.length} real completed games, ${UPCOMING_GAMES.length} upcoming games, ${teamMap.size} teams.`);
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('Seed failed:', err);
