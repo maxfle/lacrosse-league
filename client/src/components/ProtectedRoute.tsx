@@ -8,9 +8,9 @@ interface Props {
 }
 
 export default function ProtectedRoute({ children, roles }: Props) {
-  const { user, isLoading } = useAuthStore();
+  const { user, token, isLoading } = useAuthStore();
 
-  if (isLoading) {
+  if (isLoading || (token && !user)) {
     return (
       <Box display="flex" justifyContent="center" mt={8}>
         <CircularProgress />
