@@ -6,12 +6,17 @@ import {
   getTeamRoster,
   getPlayersForUser,
   setEmailVisibility,
+  linkPlayerRecords,
 } from './players';
+import { verifyEmail } from './users';
 
 let team: TeamFixture;
 beforeEach(async () => { team = await createTeamFixture(); });
 afterEach(async () => { await team.cleanup(); });
 afterAll(async () => { await pool.end(); });
+
+const userIdOf = async (playerId: string) =>
+  (await pool.query('SELECT user_id FROM players WHERE id = $1', [playerId])).rows[0].user_id;
 
 describe('getPlayerStats', () => {
   it('returns the stat line for a completed game', async () => {
@@ -60,3 +65,36 @@ describe('public roster email', () => {
   });
 });
 
+describe('linking accounts to roster entries', () => {
+  it('links a player when they verify their email, ignoring letter case', async () => {
+    const user = await team.addUser({ email: 'Link.Case@example.com', verified: false });
+    const player = await team.addPlayer({ email: 'link.case@example.com' });
+    await pool.query("UPDATE users SET verification_token = 'tok-link' WHERE id = $1", [user.id]);
+
+    expect(await verifyEmail('tok-link')).toBe(true);
+
+    expect(await userIdOf(player.id)).toBe(user.id);
+  });
+
+  it('does not link an unverified account', async () => {
+    const user = await team.addUser({ verified: false });
+    const player = await team.addPlayer({ email: user.email });
+
+    await linkPlayerRecords(user.id);
+
+    expect(await userIdOf(player.id)).toBeNull();
+  });
+
+  it('does not link a coach account', async () => {
+    const user = await team.addUser({ role: 'coach' });
+    const player = await team.addPlayer({ email: user.email });
+
+    await linkPlayerRecords(user.id);
+
+    expect(await userIdOf(player.id)).toBeNull();
+  });
+
+  it('rejects an unknown verification token', async () => {
+    expect(await verifyEmail('nope')).toBe(false);
+  });
+});

@@ -79,4 +79,13 @@ export async function setEmailVisibility(userId: string, playerId: string, isPub
   return result.rows.length > 0;
 }
 
-export async function linkPlayerRecords(_userId: string): Promise<void> {}
+/** Claims unowned roster records matching a verified player's email. */
+export async function linkPlayerRecords(userId: string): Promise<void> {
+  await pool.query(
+    `UPDATE players pl SET user_id = u.id, updated_at = NOW()
+     FROM users u
+     WHERE u.id = $1 AND u.role = 'player' AND u.is_verified
+       AND pl.user_id IS NULL AND LOWER(pl.invite_email) = LOWER(u.email)`,
+    [userId]
+  );
+}

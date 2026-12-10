@@ -2,6 +2,7 @@ import { PassportStatic } from 'passport';
 import { Strategy as JwtStrategy, ExtractJwt } from 'passport-jwt';
 import { Strategy as GoogleStrategy } from 'passport-google-oauth20';
 import { pool } from '../db/pool';
+import { linkPlayerRecords } from '../db/players';
 
 export function configurePassport(passport: PassportStatic) {
   // JWT strategy
@@ -48,6 +49,7 @@ export function configurePassport(passport: PassportStatic) {
             if (!user.google_id) {
               await pool.query('UPDATE users SET google_id = $1 WHERE id = $2', [profile.id, user.id]);
             }
+            await linkPlayerRecords(user.id);
             return done(null, user);
           }
 
@@ -58,6 +60,7 @@ export function configurePassport(passport: PassportStatic) {
              RETURNING *`,
             [email, profile.id, profile.name?.givenName || '', profile.name?.familyName || '']
           );
+          await linkPlayerRecords(newUser.rows[0].id);
           return done(null, newUser.rows[0]);
         } catch (err) {
           return done(err, false);

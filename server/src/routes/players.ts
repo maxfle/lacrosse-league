@@ -4,7 +4,7 @@ import { parse } from 'csv-parse/sync';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
 import { sendPlayerInviteEmail } from '../utils/email';
-import { getPlayerStats, getPlayersForUser, setEmailVisibility } from '../db/players';
+import { getPlayerStats, getPlayersForUser, setEmailVisibility, linkPlayerRecords } from '../db/players';
 
 export const playerRouter = Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -137,6 +137,12 @@ playerRouter.post(
           // Send invite email
           await sendPlayerInviteEmail(row.email, `${row.first_name} ${row.last_name}`, teamId);
           await pool.query('UPDATE players SET invite_sent_at = NOW() WHERE id = $1', [playerId]);
+
+          const account = await pool.query<{ id: string }>(
+            'SELECT id FROM users WHERE LOWER(email) = $1',
+            [row.email.toLowerCase()]
+          );
+          if (account.rows.length > 0) await linkPlayerRecords(account.rows[0].id);
         }
 
         // Add to roster for this season if not already there
