@@ -12,22 +12,27 @@ Issues found while running v1 end to end. Each fix is a separate commit.
 3. **Standings would go blank each January.** They defaulted to the calendar year; they
    now default to the latest season with completed games.
 
+4. **Player emails were public** on the team roster. Private fields are no longer
+   returned, and a player can opt in to showing their email.
+5. **Player pages said "Player not found"** because the stats query selected a column
+   that `games` does not have.
+6. **Email verification and password reset links went nowhere.** Added the pages.
+7. **Player signup never linked to the roster.** Linked once the email is verified.
+8. **Placeholder Maryland league** removed, along with its duplicate tables and article.
+9. **Migration failed when run twice.**
+
 ## Open: high priority
 
-- **Player emails are public.** `GET /api/teams/:teamId/roster` returns `pl.*`, including
-  `invite_email` and `user_id`, without login. These are minors' addresses.
-- **Player pages say "Player not found".** `GET /api/players/:id/stats` selects
-  `g.season_year`, which is a column on `teams`, not `games`, and returns 500.
-- **Email verification and password reset are dead ends.** Emails and the login page link
-  to `/verify-email`, `/reset-password` and `/forgot-password`, but the client has no such
-  routes, so they redirect home. New accounts can't be verified through the site.
-- **Player signup never links to the roster.** Nothing sets `players.user_id`.
+- **Coach dashboard cannot be used.** No team is ever selected (`selectedTeam` is never
+  set), so roster upload and scheduling do nothing. (Found by reading the code.)
+- **Any coach can change any team's data:** profile visibility and game stats are not
+  checked against the coach's program.
+- **Players cannot create a recruitment profile.** The page shows "not found" when none
+  exists yet, so there is no way to start one.
 
 ## Open: public pages
 
-- Standings show several empty tables: the placeholder "County Lacrosse League" (MD) from
-  `seed.ts` was inserted twice. This also duplicates the welcome article.
-- Site name and footer say "County Lacrosse League", not Arizona.
+- Player page: the school chip links to a program ID instead of a team, so it fails.
 - Home tickers filter by Varsity/JV; spec says Upper (default)/Lower/JV.
 - Ticker windows are 21 days back and 30 ahead; spec says 7 and 7. Recent Results is
   empty in the off-season either way.
@@ -39,6 +44,9 @@ Issues found while running v1 end to end. Each fix is a separate commit.
 
 ## Open: other
 
+- Google sign-in attaches to an existing unverified account with the same email, so
+  whoever registered it first keeps a working password. Review before deploying.
+- The server does not enforce a minimum password length.
 - Roster CSV upload files players under the calendar year, not the team's season. For an
   admin upload, `programId` is undefined. (Found by reading the code, not yet run.)
 - Seed data invents quarter-by-quarter scores and upcoming games; only final scores of
