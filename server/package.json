@@ -9,6 +9,7 @@
     "db:migrate": "node -r ts-node/register src/db/migrate.ts",
     "db:seed": "node -r ts-node/register src/db/seed.ts",
     "db:seed:arizona": "node -r ts-node/register src/db/seed_arizona.ts",
+    "db:seed:test-accounts": "node -r ts-node/register src/db/seed_test_accounts.ts",
     "test": "vitest run"
   },
   "dependencies": {
