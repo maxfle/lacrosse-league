@@ -13,7 +13,7 @@ api.interceptors.response.use(
   (err) => {
     if (err.response?.status === 401) {
       localStorage.removeItem('token');
-      const publicPaths = ['/login', '/signup', '/forgot-password', '/reset-password'];
+      const publicPaths = ['/verify-email', '/login', '/signup', '/forgot-password', '/reset-password'];
       const isPublic = publicPaths.some((p) => window.location.pathname.startsWith(p));
       if (!isPublic && localStorage.getItem('token') !== null) {
         window.location.href = '/login';
