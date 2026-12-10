@@ -35,12 +35,22 @@ export async function getPlayerStats(playerId: string, season?: number): Promise
 
 export interface RosterRow {
   id: string;
+  first_name: string;
+  last_name: string;
+  jersey_number: string;
+  position: string;
+  grad_year: number;
+  season_year: number;
   email: string | null;
+  has_public_recruitment_profile: boolean | null;
 }
 
+// Public data: list columns explicitly so private ones are never exposed by default.
 export async function getTeamRoster(teamId: string): Promise<RosterRow[]> {
   const result = await pool.query<RosterRow>(
-    `SELECT pl.*, re.season_year,
+    `SELECT pl.id, pl.first_name, pl.last_name, pl.jersey_number, pl.position, pl.grad_year,
+      re.season_year,
+      CASE WHEN pl.email_public THEN pl.invite_email END AS email,
       rp.is_public AS has_public_recruitment_profile
      FROM roster_entries re
      JOIN players pl ON pl.id = re.player_id
@@ -52,12 +62,21 @@ export async function getTeamRoster(teamId: string): Promise<RosterRow[]> {
   return result.rows;
 }
 
-export async function getPlayersForUser(_userId: string): Promise<{ id: string; email_public: boolean }[]> {
-  return [];
+export async function getPlayersForUser(userId: string): Promise<{ id: string; email_public: boolean }[]> {
+  const result = await pool.query<{ id: string; email_public: boolean }>(
+    'SELECT id, email_public FROM players WHERE user_id = $1 AND is_active = true',
+    [userId]
+  );
+  return result.rows;
 }
 
-export async function setEmailVisibility(_userId: string, _playerId: string, _isPublic: boolean): Promise<boolean> {
-  return false;
+/** Returns false if the player record does not belong to this user. */
+export async function setEmailVisibility(userId: string, playerId: string, isPublic: boolean): Promise<boolean> {
+  const result = await pool.query(
+    'UPDATE players SET email_public = $1, updated_at = NOW() WHERE id = $2 AND user_id = $3 RETURNING id',
+    [isPublic, playerId, userId]
+  );
+  return result.rows.length > 0;
 }
 
 export async function linkPlayerRecords(_userId: string): Promise<void> {}

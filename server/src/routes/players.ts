@@ -4,10 +4,35 @@ import { parse } from 'csv-parse/sync';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
 import { sendPlayerInviteEmail } from '../utils/email';
-import { getPlayerStats } from '../db/players';
+import { getPlayerStats, getPlayersForUser, setEmailVisibility } from '../db/players';
 
 export const playerRouter = Router();
 const upload = multer({ storage: multer.memoryStorage() });
+
+// GET /api/players/me — the logged-in player's own records (must precede /:playerId)
+playerRouter.get('/me', requireAuth, async (req: Request, res: Response) => {
+  try {
+    return res.json(await getPlayersForUser(req.user!.id));
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// PATCH /api/players/:playerId/email-visibility — player shows or hides their email
+playerRouter.patch('/:playerId/email-visibility', requireAuth, requireRole('player'), async (req: Request, res: Response) => {
+  const { isPublic } = req.body;
+  if (typeof isPublic !== 'boolean') return res.status(400).json({ error: 'isPublic must be true or false' });
+
+  try {
+    const updated = await setEmailVisibility(req.user!.id, req.params.playerId, isPublic);
+    if (!updated) return res.status(403).json({ error: 'Not authorized' });
+    return res.json({ isPublic });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
 
 // GET /api/players/:playerId — public player profile
 playerRouter.get('/:playerId', async (req: Request, res: Response) => {
@@ -15,7 +40,8 @@ playerRouter.get('/:playerId', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(
       `SELECT pl.id, pl.first_name, pl.last_name, pl.jersey_number, pl.position, pl.grad_year,
-        pl.program_id, p.school_name
+        pl.program_id, p.school_name,
+        CASE WHEN pl.email_public THEN pl.invite_email END AS email
        FROM players pl
        JOIN programs p ON p.id = pl.program_id
        WHERE pl.id = $1 AND pl.is_active = true`,

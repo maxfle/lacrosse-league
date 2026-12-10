@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
+import { getTeamRoster } from '../db/players';
 
 export const teamRouter = Router();
 
@@ -55,17 +56,7 @@ teamRouter.get('/:teamId/schedule', async (req: Request, res: Response) => {
 teamRouter.get('/:teamId/roster', async (req: Request, res: Response) => {
   const { teamId } = req.params;
   try {
-    const result = await pool.query(
-      `SELECT pl.*, re.season_year,
-        rp.is_public AS has_public_recruitment_profile
-       FROM roster_entries re
-       JOIN players pl ON pl.id = re.player_id
-       LEFT JOIN recruitment_profiles rp ON rp.player_id = pl.id
-       WHERE re.team_id = $1
-       ORDER BY pl.jersey_number::int`,
-      [teamId]
-    );
-    return res.json(result.rows);
+    return res.json(await getTeamRoster(teamId));
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });

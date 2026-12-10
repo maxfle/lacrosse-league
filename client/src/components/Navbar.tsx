@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
   AppBar, Toolbar, Typography, Button, Box, IconButton,
@@ -6,11 +6,19 @@ import {
 } from '@mui/material';
 import SportsIcon from '@mui/icons-material/Sports';
 import { useAuthStore } from '../store/authStore';
+import api from '../api/axios';
 
 export default function Navbar() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
+
+  const [playerId, setPlayerId] = useState<string | null>(null);
+  useEffect(() => {
+    setPlayerId(null);
+    if (user?.role !== 'player') return;
+    api.get<{ id: string }[]>('/players/me').then((r) => setPlayerId(r.data[0]?.id ?? null));
+  }, [user]);
 
   const handleLogout = () => {
     logout();
@@ -38,7 +46,9 @@ export default function Navbar() {
 
           {user ? (
             <>
-              <Button color="inherit" component={RouterLink} to={dashboardPath}>Dashboard</Button>
+              {user.role !== 'player' && (
+                <Button color="inherit" component={RouterLink} to={dashboardPath}>Dashboard</Button>
+              )}
               <IconButton onClick={(e) => setAnchorEl(e.currentTarget)} sx={{ ml: 1 }}>
                 <Avatar sx={{ width: 32, height: 32, bgcolor: 'secondary.main', fontSize: 14 }}>
                   {user.firstName[0]}{user.lastName[0]}
@@ -47,6 +57,11 @@ export default function Navbar() {
               <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)}>
                 <MenuItem disabled sx={{ fontSize: 13 }}>{user.firstName} {user.lastName}</MenuItem>
                 <Divider />
+                {playerId && (
+                  <MenuItem component={RouterLink} to={`/players/${playerId}`} onClick={() => setAnchorEl(null)}>
+                    My player page
+                  </MenuItem>
+                )}
                 <MenuItem onClick={handleLogout}>Log out</MenuItem>
               </Menu>
             </>

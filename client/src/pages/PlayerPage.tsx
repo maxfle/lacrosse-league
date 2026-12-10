@@ -3,9 +3,10 @@ import { useParams, Link as RouterLink } from 'react-router-dom';
 import {
   Container, Typography, Box, Card, CardContent, Grid,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
-  Paper, Chip, Button, Select, MenuItem, FormControl, InputLabel, Skeleton,
+  Paper, Chip, Button, Select, MenuItem, FormControl, InputLabel, Skeleton, Switch, FormControlLabel,
 } from '@mui/material';
 import api from '../api/axios';
+import { useAuthStore } from '../store/authStore';
 
 export default function PlayerPage() {
   const { playerId } = useParams();
@@ -13,6 +14,25 @@ export default function PlayerPage() {
   const [stats, setStats] = useState<any[]>([]);
   const [season, setSeason] = useState<string>('');
   const [loading, setLoading] = useState(true);
+  const role = useAuthStore((s) => s.user?.role);
+  // null unless the logged-in player owns this page
+  const [emailPublic, setEmailPublic] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    setEmailPublic(null);
+    if (role !== 'player') return;
+    api.get<{ id: string; email_public: boolean }[]>('/players/me').then((r) => {
+      const own = r.data.find((p) => p.id === playerId);
+      if (own) setEmailPublic(own.email_public);
+    });
+  }, [playerId, role]);
+
+  const toggleEmail = async (isPublic: boolean) => {
+    await api.patch(`/players/${playerId}/email-visibility`, { isPublic });
+    setEmailPublic(isPublic);
+    const r = await api.get(`/players/${playerId}`);
+    setPlayer(r.data);
+  };
 
   useEffect(() => {
     Promise.all([
@@ -85,6 +105,18 @@ export default function PlayerPage() {
               clickable
             />
           </Box>
+          {player.email && (
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              <a href={`mailto:${player.email}`}>{player.email}</a>
+            </Typography>
+          )}
+          {emailPublic !== null && (
+            <FormControlLabel
+              sx={{ mt: 1 }}
+              control={<Switch checked={emailPublic} onChange={(e) => toggleEmail(e.target.checked)} />}
+              label="Show my email publicly"
+            />
+          )}
         </Box>
         <Button variant="outlined" color="secondary" component={RouterLink} to={`/recruitment/${playerId}`}>
           Recruitment Profile

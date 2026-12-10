@@ -211,6 +211,7 @@ Tabbed layout with icon + text tabs:
 - Private by default
 - Coach can make public at player's request
 - Contact info never exposed directly — all outreach routes through the coach
+  - Exception: a player may choose to show their roster email publicly (off by default)
 - NCAA recruiting period banner informs college coaches of current contact rules
 
 ---

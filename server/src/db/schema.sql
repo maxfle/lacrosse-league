@@ -116,9 +116,11 @@ CREATE TABLE IF NOT EXISTS players (
   invite_email VARCHAR(255) NOT NULL,
   invite_sent_at TIMESTAMPTZ,
   is_active BOOLEAN NOT NULL DEFAULT true,
+  email_public BOOLEAN NOT NULL DEFAULT false, -- player opts in to showing their email
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE players ADD COLUMN IF NOT EXISTS email_public BOOLEAN NOT NULL DEFAULT false;
 
 -- A player appears on a team's roster for a given season
 CREATE TABLE IF NOT EXISTS roster_entries (
