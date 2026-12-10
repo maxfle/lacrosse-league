@@ -38,7 +38,7 @@ export default function Navbar() {
           to="/"
           sx={{ flexGrow: 1, textDecoration: 'none', color: 'inherit', fontWeight: 700 }}
         >
-          County Lacrosse League
+          Arizona Lacrosse League
         </Typography>
 
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>

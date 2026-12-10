@@ -17,34 +17,11 @@ async function seed() {
     );
     const adminId = adminResult.rows[0].id;
 
-    // League
-    const leagueResult = await client.query(
-      `INSERT INTO leagues (name, sport, state)
-       VALUES ('County Lacrosse League', 'boys_lacrosse', 'MD')
-       ON CONFLICT DO NOTHING
-       RETURNING id`
-    );
-    let leagueId = leagueResult.rows[0]?.id;
-    if (!leagueId) {
-      const r = await client.query(`SELECT id FROM leagues WHERE name = 'County Lacrosse League'`);
-      leagueId = r.rows[0].id;
-    }
-
-    // Conferences
-    await client.query(
-      `INSERT INTO conferences (league_id, name, level, display_order) VALUES
-       ($1, 'Upper Conference', 'varsity', 1),
-       ($1, 'Lower Conference', 'varsity', 2),
-       ($1, 'JV Conference', 'jv', 3)
-       ON CONFLICT DO NOTHING`,
-      [leagueId]
-    );
-
     // Dummy articles
     const articles = [
       {
-        title: 'Welcome to the County Lacrosse League Website!',
-        body: `<p>We're excited to launch the official home for County Lacrosse League statistics, scores, and news.</p>
+        title: 'Welcome to the Arizona Lacrosse League Website!',
+        body: `<p>We're excited to launch the official home for Arizona Lacrosse League statistics, scores, and news.</p>
 <p>This site is your one-stop destination for:</p>
 <ul>
   <li><strong>Live scores and results</strong> — check the score ticker at the top of the page for the latest game results and upcoming matchups across all conferences.</li>
@@ -80,8 +57,9 @@ async function seed() {
 
     for (const article of articles) {
       await client.query(
-        `INSERT INTO articles (author_id, title, body, status, published_at) VALUES ($1, $2, $3, 'published', NOW())
-         ON CONFLICT DO NOTHING`,
+        `INSERT INTO articles (author_id, title, body, status, published_at)
+         SELECT $1::uuid, $2::varchar, $3, 'published', NOW()
+         WHERE NOT EXISTS (SELECT 1 FROM articles WHERE title = $2)`,
         [adminId, article.title, article.body]
       );
     }

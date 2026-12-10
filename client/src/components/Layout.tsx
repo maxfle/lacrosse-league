@@ -15,7 +15,7 @@ export default function Layout() {
         component="footer"
         sx={{ py: 3, px: 2, textAlign: 'center', bgcolor: 'primary.dark', color: 'white', fontSize: 14 }}
       >
-        © {new Date().getFullYear()} County Lacrosse League. All rights reserved.
+        © {new Date().getFullYear()} Arizona Lacrosse League. All rights reserved.
       </Box>
     </Box>
   );
