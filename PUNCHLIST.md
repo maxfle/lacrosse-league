@@ -30,15 +30,17 @@ Issues found while running v1 end to end. Each fix is a separate commit.
 13. **Refreshing a protected page** sent a logged-in user to the login page.
 
 Also added: a coach or admin must approve before a player's email is shown.
-
-## Open: high priority
-
-- **Players cannot create a recruitment profile.** The page shows "not found" when none
-  exists yet, so there is no way to start one.
+14. **Players could not create a recruitment profile.** The page now opens a form when none
+    exists, and has commitment status fields.
+15. **Highlight links accepted `javascript:` addresses**, which would run in a coach's
+    browser. Only web addresses are accepted now.
 
 ## Open: public pages
 
 - Player page: the school chip links to a program ID instead of a team, so it fails.
+- Player page: the Recruitment Profile button shows to everyone; the spec says only when
+  the coach has enabled it.
+- A profile made public is only visible to logged-in users.
 - Home tickers filter by Varsity/JV; spec says Upper (default)/Lower/JV.
 - Ticker windows are 21 days back and 30 ahead; spec says 7 and 7. Recent Results is
   empty in the off-season either way.
@@ -62,7 +64,7 @@ Also added: a coach or admin must approve before a player's email is shown.
 
 ## Not yet checked
 
-- Logged-in flows for player, admin and super admin. For coach: adding a game and
+- Logged-in flows for admin and super admin. For player: Request Public (sends email). For coach: adding a game and
   downloading the template in a browser.
 - Clicks and interactions (tabs, dropdowns, forms). Public pages were checked by API
   calls and screenshots only.
