@@ -21,12 +21,18 @@ Issues found while running v1 end to end. Each fix is a separate commit.
 8. **Placeholder Maryland league** removed, along with its duplicate tables and article.
 9. **Migration failed when run twice.**
 
+10. **Coach dashboard could not be used** because no team was ever selected. It now loads
+    the coach's teams, and has an opponent picker and a working template download.
+11. **Coaches could change other teams' data.** Games, stats, rosters and profile
+    visibility are now limited to the coach's program.
+12. **Roster upload** filed players under the calendar year, broke for admins, and could
+    save a jersey number that crashed the public roster.
+13. **Refreshing a protected page** sent a logged-in user to the login page.
+
+Also added: a coach or admin must approve before a player's email is shown.
+
 ## Open: high priority
 
-- **Coach dashboard cannot be used.** No team is ever selected (`selectedTeam` is never
-  set), so roster upload and scheduling do nothing. (Found by reading the code.)
-- **Any coach can change any team's data:** profile visibility and game stats are not
-  checked against the coach's program.
 - **Players cannot create a recruitment profile.** The page shows "not found" when none
   exists yet, so there is no way to start one.
 
@@ -47,14 +53,17 @@ Issues found while running v1 end to end. Each fix is a separate commit.
 - Google sign-in attaches to an existing unverified account with the same email, so
   whoever registered it first keeps a working password. Review before deploying.
 - The server does not enforce a minimum password length.
-- Roster CSV upload files players under the calendar year, not the team's season. For an
-  admin upload, `programId` is undefined. (Found by reading the code, not yet run.)
+- Coaches cannot edit a completed game's stats, edit a single player, or remove a player
+  from the roster in the dashboard.
+- The stat grid does not enter scoring events or goals allowed.
+- Either coach in a game can set the final score; there is no confirmation by the other.
 - Seed data invents quarter-by-quarter scores and upcoming games; only final scores of
   completed games are real.
 
 ## Not yet checked
 
-- Logged-in flows for player, coach, admin and super admin.
+- Logged-in flows for player, admin and super admin. For coach: adding a game and
+  downloading the template in a browser.
 - Clicks and interactions (tabs, dropdowns, forms). Public pages were checked by API
   calls and screenshots only.
 
