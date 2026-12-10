@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { getStandings } from './standings';
+import { getStandings, getStandingsSeasons } from './standings';
 import { pool } from './pool';
 
 // Relies on the Arizona seed data (npm run db:seed:arizona).
@@ -41,5 +41,22 @@ describe('getStandings', () => {
     });
     const sorted = [...pcts].sort((a, b) => b - a);
     expect(pcts).toEqual(sorted);
+  });
+
+  it('lists only seasons with completed games, newest first', async () => {
+    const inserted = await pool.query(
+      `INSERT INTO teams (program_id, conference_id, season_year)
+       SELECT program_id, conference_id, 2099 FROM teams WHERE conference_id = $1 LIMIT 1
+       RETURNING id`,
+      [conferenceId]
+    );
+    try {
+      const seasons = await getStandingsSeasons();
+
+      expect(seasons[0]).toBe(SEASON_YEAR);
+      expect(seasons).not.toContain(2099);
+    } finally {
+      await pool.query('DELETE FROM teams WHERE id = $1', [inserted.rows[0].id]);
+    }
   });
 });

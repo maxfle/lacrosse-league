@@ -58,11 +58,17 @@ function StandingsTable({ rows, label }: { rows: StandingRow[]; label: string })
 export default function StandingsPage() {
   const [conferences, setConferences] = useState<Conference[]>([]);
   const [standingsMap, setStandingsMap] = useState<Record<string, StandingRow[]>>({});
-  const [season, setSeason] = useState(new Date().getFullYear().toString());
+  const [season, setSeason] = useState('');
+  const [seasonOptions, setSeasonOptions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const currentYear = new Date().getFullYear();
-  const seasonOptions = [currentYear, currentYear - 1, currentYear - 2].map(String);
+  useEffect(() => {
+    api.get<number[]>('/standings/seasons').then((r) => {
+      const years = r.data.length > 0 ? r.data : [new Date().getFullYear()];
+      setSeasonOptions(years.map(String));
+      setSeason(String(years[0]));
+    });
+  }, []);
 
   useEffect(() => {
     api.get('/leagues').then((r) => {
@@ -73,7 +79,7 @@ export default function StandingsPage() {
   }, []);
 
   useEffect(() => {
-    if (conferences.length === 0) return;
+    if (conferences.length === 0 || !season) return;
     setLoading(true);
     Promise.all(
       conferences.map((c) =>

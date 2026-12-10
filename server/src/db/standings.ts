@@ -72,3 +72,14 @@ export async function getStandings(conferenceId: string, seasonYear: number): Pr
 
   return result.rows.map(({ conf_games, ...row }) => row);
 }
+
+export async function getStandingsSeasons(): Promise<number[]> {
+  const result = await pool.query<{ season_year: number }>(
+    `SELECT DISTINCT t.season_year
+     FROM teams t
+     JOIN games g ON (g.home_team_id = t.id OR g.away_team_id = t.id)
+     WHERE g.status = 'completed'
+     ORDER BY t.season_year DESC`
+  );
+  return result.rows.map((row) => row.season_year);
+}
