@@ -9,9 +9,12 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 -- USERS & AUTH
 -- ============================================================
 
-CREATE TYPE user_role AS ENUM ('super_admin', 'admin', 'coach', 'player');
+DO $$ BEGIN
+  CREATE TYPE user_role AS ENUM ('super_admin', 'admin', 'coach', 'player');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   email VARCHAR(255) UNIQUE NOT NULL,
   password_hash VARCHAR(255),
@@ -32,10 +35,16 @@ CREATE TABLE users (
 -- LEAGUE STRUCTURE
 -- ============================================================
 
-CREATE TYPE sport_type AS ENUM ('boys_lacrosse', 'girls_lacrosse');
-CREATE TYPE conference_level AS ENUM ('varsity', 'jv');
+DO $$ BEGIN
+  CREATE TYPE sport_type AS ENUM ('boys_lacrosse', 'girls_lacrosse');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  CREATE TYPE conference_level AS ENUM ('varsity', 'jv');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-CREATE TABLE leagues (
+CREATE TABLE IF NOT EXISTS leagues (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   name VARCHAR(255) NOT NULL,
   sport sport_type NOT NULL DEFAULT 'boys_lacrosse',
@@ -44,7 +53,7 @@ CREATE TABLE leagues (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE conferences (
+CREATE TABLE IF NOT EXISTS conferences (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   league_id UUID NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
   name VARCHAR(100) NOT NULL,
@@ -53,7 +62,7 @@ CREATE TABLE conferences (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE programs (
+CREATE TABLE IF NOT EXISTS programs (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   league_id UUID NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
   school_name VARCHAR(255) NOT NULL,
@@ -64,7 +73,7 @@ CREATE TABLE programs (
 );
 
 -- A "team" is a program's entry in a specific conference for a specific season year
-CREATE TABLE teams (
+CREATE TABLE IF NOT EXISTS teams (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   program_id UUID NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
   conference_id UUID NOT NULL REFERENCES conferences(id) ON DELETE CASCADE,
@@ -75,7 +84,7 @@ CREATE TABLE teams (
 );
 
 -- Coaches are linked to programs (not teams, so they persist across seasons)
-CREATE TABLE program_coaches (
+CREATE TABLE IF NOT EXISTS program_coaches (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   program_id UUID NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -88,11 +97,14 @@ CREATE TABLE program_coaches (
 -- PLAYERS & ROSTERS
 -- ============================================================
 
-CREATE TYPE player_position AS ENUM (
+DO $$ BEGIN
+  CREATE TYPE player_position AS ENUM (
   'attack', 'midfield', 'defense', 'goalie', 'faceoff_specialist', 'lsm'
 );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-CREATE TABLE players (
+CREATE TABLE IF NOT EXISTS players (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID REFERENCES users(id) ON DELETE SET NULL, -- null until player claims profile
   program_id UUID NOT NULL REFERENCES programs(id) ON DELETE CASCADE,
@@ -109,7 +121,7 @@ CREATE TABLE players (
 );
 
 -- A player appears on a team's roster for a given season
-CREATE TABLE roster_entries (
+CREATE TABLE IF NOT EXISTS roster_entries (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   team_id UUID NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
   player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
@@ -122,10 +134,16 @@ CREATE TABLE roster_entries (
 -- GAMES
 -- ============================================================
 
-CREATE TYPE game_type AS ENUM ('regular_season', 'playoff', 'tournament', 'scrimmage');
-CREATE TYPE game_status AS ENUM ('scheduled', 'completed', 'cancelled');
+DO $$ BEGIN
+  CREATE TYPE game_type AS ENUM ('regular_season', 'playoff', 'tournament', 'scrimmage');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+DO $$ BEGIN
+  CREATE TYPE game_status AS ENUM ('scheduled', 'completed', 'cancelled');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-CREATE TABLE games (
+CREATE TABLE IF NOT EXISTS games (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   home_team_id UUID NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
   away_team_id UUID NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
@@ -141,7 +159,7 @@ CREATE TABLE games (
 );
 
 -- Score by period (quarters = 1-4, overtime = 5, 6, 7, ...)
-CREATE TABLE game_periods (
+CREATE TABLE IF NOT EXISTS game_periods (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   game_id UUID NOT NULL REFERENCES games(id) ON DELETE CASCADE,
   period_number INT NOT NULL, -- 1=Q1, 2=Q2, 3=Q3, 4=Q4, 5+=OT
@@ -154,7 +172,7 @@ CREATE TABLE game_periods (
 -- PLAYER GAME STATS (PUBLIC)
 -- ============================================================
 
-CREATE TABLE player_game_stats (
+CREATE TABLE IF NOT EXISTS player_game_stats (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   game_id UUID NOT NULL REFERENCES games(id) ON DELETE CASCADE,
   player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
@@ -190,7 +208,7 @@ CREATE TABLE player_game_stats (
 -- PLAYER GAME STATS (COACH-ONLY, NEVER PUBLIC)
 -- ============================================================
 
-CREATE TABLE player_game_stats_private (
+CREATE TABLE IF NOT EXISTS player_game_stats_private (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   game_id UUID NOT NULL REFERENCES games(id) ON DELETE CASCADE,
   player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
@@ -198,12 +216,15 @@ CREATE TABLE player_game_stats_private (
   UNIQUE(game_id, player_id)
 );
 
-CREATE TYPE penalty_type AS ENUM (
+DO $$ BEGIN
+  CREATE TYPE penalty_type AS ENUM (
   'slash', 'cross_check', 'illegal_body_check', 'unsportsmanlike',
   'crease_violation', 'pushing', 'holding', 'illegal_procedure', 'other'
 );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-CREATE TABLE penalties (
+CREATE TABLE IF NOT EXISTS penalties (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   game_id UUID NOT NULL REFERENCES games(id) ON DELETE CASCADE,
   player_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
@@ -213,7 +234,7 @@ CREATE TABLE penalties (
 );
 
 -- Scoring summary (for game detail page chronological goal log)
-CREATE TABLE scoring_events (
+CREATE TABLE IF NOT EXISTS scoring_events (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   game_id UUID NOT NULL REFERENCES games(id) ON DELETE CASCADE,
   scorer_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
@@ -229,9 +250,12 @@ CREATE TABLE scoring_events (
 -- ARTICLES
 -- ============================================================
 
-CREATE TYPE article_status AS ENUM ('draft', 'pending_review', 'published', 'rejected');
+DO $$ BEGIN
+  CREATE TYPE article_status AS ENUM ('draft', 'pending_review', 'published', 'rejected');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-CREATE TABLE articles (
+CREATE TABLE IF NOT EXISTS articles (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   author_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   title VARCHAR(500) NOT NULL,
@@ -247,9 +271,12 @@ CREATE TABLE articles (
 -- RECRUITING PERIOD BANNER
 -- ============================================================
 
-CREATE TYPE recruiting_period_type AS ENUM ('dead', 'no_contact', 'contact', 'evaluation');
+DO $$ BEGIN
+  CREATE TYPE recruiting_period_type AS ENUM ('dead', 'no_contact', 'contact', 'evaluation');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-CREATE TABLE recruiting_period (
+CREATE TABLE IF NOT EXISTS recruiting_period (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   period_type recruiting_period_type NOT NULL,
   start_date DATE NOT NULL,
@@ -263,9 +290,12 @@ CREATE TABLE recruiting_period (
 -- RECRUITMENT PROFILES
 -- ============================================================
 
-CREATE TYPE commitment_status AS ENUM ('uncommitted', 'has_offer', 'committed', 'signed');
+DO $$ BEGIN
+  CREATE TYPE commitment_status AS ENUM ('uncommitted', 'has_offer', 'committed', 'signed');
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
-CREATE TABLE recruitment_profiles (
+CREATE TABLE IF NOT EXISTS recruitment_profiles (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   player_id UUID NOT NULL UNIQUE REFERENCES players(id) ON DELETE CASCADE,
   is_public BOOLEAN NOT NULL DEFAULT false,
@@ -285,7 +315,7 @@ CREATE TABLE recruitment_profiles (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE highlight_links (
+CREATE TABLE IF NOT EXISTS highlight_links (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   recruitment_profile_id UUID NOT NULL REFERENCES recruitment_profiles(id) ON DELETE CASCADE,
   url VARCHAR(1000) NOT NULL,
@@ -297,7 +327,7 @@ CREATE TABLE highlight_links (
 -- TIEBREAKER RULES (placeholder for post-launch)
 -- ============================================================
 
-CREATE TABLE tiebreaker_rules (
+CREATE TABLE IF NOT EXISTS tiebreaker_rules (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   conference_id UUID NOT NULL REFERENCES conferences(id) ON DELETE CASCADE,
   rule_order INT NOT NULL,
@@ -310,16 +340,16 @@ CREATE TABLE tiebreaker_rules (
 -- INDEXES
 -- ============================================================
 
-CREATE INDEX idx_games_home_team ON games(home_team_id);
-CREATE INDEX idx_games_away_team ON games(away_team_id);
-CREATE INDEX idx_games_date ON games(game_date);
-CREATE INDEX idx_games_status ON games(status);
-CREATE INDEX idx_player_game_stats_game ON player_game_stats(game_id);
-CREATE INDEX idx_player_game_stats_player ON player_game_stats(player_id);
-CREATE INDEX idx_roster_entries_team ON roster_entries(team_id);
-CREATE INDEX idx_roster_entries_player ON roster_entries(player_id);
-CREATE INDEX idx_players_program ON players(program_id);
-CREATE INDEX idx_teams_program ON teams(program_id);
-CREATE INDEX idx_teams_conference ON teams(conference_id);
-CREATE INDEX idx_articles_status ON articles(status);
-CREATE INDEX idx_scoring_events_game ON scoring_events(game_id);
+CREATE INDEX IF NOT EXISTS idx_games_home_team ON games(home_team_id);
+CREATE INDEX IF NOT EXISTS idx_games_away_team ON games(away_team_id);
+CREATE INDEX IF NOT EXISTS idx_games_date ON games(game_date);
+CREATE INDEX IF NOT EXISTS idx_games_status ON games(status);
+CREATE INDEX IF NOT EXISTS idx_player_game_stats_game ON player_game_stats(game_id);
+CREATE INDEX IF NOT EXISTS idx_player_game_stats_player ON player_game_stats(player_id);
+CREATE INDEX IF NOT EXISTS idx_roster_entries_team ON roster_entries(team_id);
+CREATE INDEX IF NOT EXISTS idx_roster_entries_player ON roster_entries(player_id);
+CREATE INDEX IF NOT EXISTS idx_players_program ON players(program_id);
+CREATE INDEX IF NOT EXISTS idx_teams_program ON teams(program_id);
+CREATE INDEX IF NOT EXISTS idx_teams_conference ON teams(conference_id);
+CREATE INDEX IF NOT EXISTS idx_articles_status ON articles(status);
+CREATE INDEX IF NOT EXISTS idx_scoring_events_game ON scoring_events(game_id);
