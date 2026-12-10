@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
-import { requireAuth, requireRole } from '../middleware/auth';
+import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
+import { canManagePlayer } from '../db/permissions';
 import { sendProfileVisibilityChanged, sendProfilePublicRequest } from '../utils/email';
 
 export const recruitmentRouter = Router();
@@ -139,12 +140,15 @@ recruitmentRouter.post('/:playerId/request-public', requireAuth, requireRole('pl
 });
 
 // PATCH /api/recruitment/:playerId/visibility — coach toggles profile visibility
-recruitmentRouter.patch('/:playerId/visibility', requireAuth, requireRole('coach', 'admin', 'super_admin'), async (req: Request, res: Response) => {
+recruitmentRouter.patch('/:playerId/visibility', requireAuth, requireRole('coach', 'admin', 'super_admin'), requireApproved, async (req: Request, res: Response) => {
   const { playerId } = req.params;
   const { isPublic } = req.body;
   if (isPublic === undefined) return res.status(400).json({ error: 'isPublic required' });
 
   try {
+    if (!(await canManagePlayer(req.user!, playerId))) {
+      return res.status(403).json({ error: 'Not authorized for this player' });
+    }
     const result = await pool.query(
       `UPDATE recruitment_profiles SET is_public = $1, updated_at = NOW()
        WHERE player_id = $2 RETURNING *`,

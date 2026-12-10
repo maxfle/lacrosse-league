@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
+import { canManageTeam, findStatsViolation, getEditableGameTeams } from '../db/permissions';
 
 export const gameRouter = Router();
 
@@ -162,7 +163,11 @@ gameRouter.post('/', requireAuth, requireRole('coach', 'admin', 'super_admin'), 
   if (!homeTeamId || !awayTeamId || !gameDate) {
     return res.status(400).json({ error: 'homeTeamId, awayTeamId, gameDate required' });
   }
+  if (homeTeamId === awayTeamId) return res.status(400).json({ error: 'A team cannot play itself' });
   try {
+    if (!(await canManageTeam(req.user!, homeTeamId)) && !(await canManageTeam(req.user!, awayTeamId))) {
+      return res.status(403).json({ error: 'You can only add games for your own team' });
+    }
     const result = await pool.query(
       `INSERT INTO games (home_team_id, away_team_id, game_date, game_type, is_conference, is_in_state, field_name, field_address)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
@@ -179,6 +184,16 @@ gameRouter.post('/', requireAuth, requireRole('coach', 'admin', 'super_admin'), 
 gameRouter.post('/:gameId/stats', requireAuth, requireRole('coach', 'admin', 'super_admin'), requireApproved, async (req: Request, res: Response) => {
   const { gameId } = req.params;
   const { periods, playerStats, scoringEvents } = req.body;
+
+  let editableTeams: string[];
+  try {
+    const violation = await findStatsViolation(req.user!, gameId, playerStats, scoringEvents);
+    if (violation) return res.status(403).json({ error: violation });
+    editableTeams = await getEditableGameTeams(req.user!, gameId);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
 
   const client = await pool.connect();
   try {
@@ -236,9 +251,12 @@ gameRouter.post('/:gameId/stats', requireAuth, requireRole('coach', 'admin', 'su
       }
     }
 
-    // Replace scoring events
+    // Replace this submitter's scoring events, leaving the opponent's alone
     if (scoringEvents) {
-      await client.query('DELETE FROM scoring_events WHERE game_id = $1', [gameId]);
+      await client.query(
+        'DELETE FROM scoring_events WHERE game_id = $1 AND team_id = ANY($2)',
+        [gameId, editableTeams]
+      );
       for (const e of scoringEvents) {
         await client.query(
           `INSERT INTO scoring_events (game_id, scorer_id, assist_id, team_id, quarter, is_man_up, is_man_down)
