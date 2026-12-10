@@ -1,15 +1,48 @@
-import { useEffect, useState, useRef } from 'react';
+import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Container, Typography, Box, Tabs, Tab, Card,
   Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   Paper, Button, TextField, Grid, Alert, Chip, Select, MenuItem,
-  FormControl, InputLabel,
+  FormControl, InputLabel, Switch,
 } from '@mui/material';
 import UploadIcon from '@mui/icons-material/Upload';
 import DownloadIcon from '@mui/icons-material/Download';
 import AddIcon from '@mui/icons-material/Add';
 import api from '../../api/axios';
+import { errorMessage } from '../../api/errorMessage';
 import { useAuthStore } from '../../store/authStore';
+
+interface Team {
+  id: string;
+  school_name: string;
+  season_year: number;
+  conference_id: string;
+  conference_name: string;
+}
+
+interface ManagedPlayer {
+  id: string;
+  first_name: string;
+  last_name: string;
+  jersey_number: string;
+  position: string;
+  grad_year: number;
+  email: string;
+  email_requested: boolean;
+  email_approved: boolean;
+}
+
+interface ScheduledGame {
+  id: string;
+  game_date: string;
+  game_type: string;
+  status: string;
+  home_team_id: string;
+  home_team_name: string;
+  away_team_name: string;
+}
+
+type Message = { severity: 'success' | 'error'; text: string } | null;
 
 // Stat columns for the entry grid
 const PUBLIC_STATS = ['goals','assists','shots_on_cage','shots_off_cage','ground_balls','caused_turnovers','saves','man_up_goals','man_down_goals','clears_attempted','clears_successful','faceoffs_won','faceoffs_lost','faceoffs_attempted'];
@@ -24,8 +57,9 @@ const STAT_LABELS: Record<string, string> = {
   unforced_turnovers: 'UFT*',
 };
 
-function StatEntryGrid({ teamId, game }: { teamId: string; game: any }) {
-  const [roster, setRoster] = useState<any[]>([]);
+function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }) {
+  const [roster, setRoster] = useState<ManagedPlayer[]>([]);
+  const [error, setError] = useState('');
   const [rows, setRows] = useState<Record<string, Record<string, number>>>({});
   const [periods, setPeriods] = useState([
     { period_number: 1, home_score: 0, away_score: 0 },
@@ -37,10 +71,10 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: any }) {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api.get(`/teams/${teamId}/roster`).then((r) => {
+    api.get<ManagedPlayer[]>(`/teams/${teamId}/managed-roster`).then((r) => {
       setRoster(r.data);
       const initial: typeof rows = {};
-      r.data.forEach((p: any) => {
+      r.data.forEach((p) => {
         initial[p.id] = Object.fromEntries(ALL_STATS.map((s) => [s, 0]));
       });
       setRows(initial);
@@ -57,6 +91,7 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: any }) {
 
   const save = async () => {
     setSaving(true);
+    setError('');
     try {
       const playerStats = roster.map((p) => ({
         player_id: p.id, team_id: teamId,
@@ -64,6 +99,8 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: any }) {
       }));
       await api.post(`/games/${game.id}/stats`, { periods, playerStats });
       setSaved(true);
+    } catch (err) {
+      setError(errorMessage(err, 'Could not save the stats'));
     } finally {
       setSaving(false);
     }
@@ -72,9 +109,12 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: any }) {
   return (
     <Box>
       {saved && <Alert severity="success" sx={{ mb: 2 }}>Stats saved successfully!</Alert>}
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
       {/* Period scores */}
-      <Typography variant="subtitle2" gutterBottom>Score by Period</Typography>
+      <Typography variant="subtitle2" gutterBottom>
+        Score by Period (Home: {game.home_team_name}, Away: {game.away_team_name})
+      </Typography>
       <Box sx={{ display: 'flex', gap: 2, mb: 3, flexWrap: 'wrap', alignItems: 'center' }}>
         {periods.map((p, i) => (
           <Box key={p.period_number} sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
@@ -146,60 +186,152 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: any }) {
   );
 }
 
+const EMPTY_GAME = {
+  opponentId: '', venue: 'home', gameDate: '', gameType: 'regular_season',
+  isConference: true, isInState: true, fieldName: '', fieldAddress: '',
+};
+
 export default function CoachDashboard() {
   const [tab, setTab] = useState(0);
-  const [selectedTeam, _setSelectedTeam] = useState('');
-  const [schedule, setSchedule] = useState<any[]>([]);
-  const [selectedGame, setSelectedGame] = useState<any>(null);
-  const [uploadMsg, setUploadMsg] = useState('');
+  const [teams, setTeams] = useState<Team[] | null>(null);
+  const [opponents, setOpponents] = useState<Team[]>([]);
+  const [selectedTeam, setSelectedTeam] = useState('');
+  const [roster, setRoster] = useState<ManagedPlayer[]>([]);
+  const [schedule, setSchedule] = useState<ScheduledGame[]>([]);
+  const [selectedGame, setSelectedGame] = useState<ScheduledGame | null>(null);
+  const [rosterMsg, setRosterMsg] = useState<Message>(null);
+  const [gameMsg, setGameMsg] = useState<Message>(null);
+  const [newGame, setNewGame] = useState(EMPTY_GAME);
   const fileRef = useRef<HTMLInputElement>(null);
   const user = useAuthStore((s) => s.user);
 
-  // New game form
-  const [newGame, setNewGame] = useState({
-    awayTeamId: '', gameDate: '', gameType: 'regular_season',
-    isConference: true, isInState: true, fieldName: '', fieldAddress: '',
-  });
-  const [gameMsg, setGameMsg] = useState('');
+  const team = teams?.find((t) => t.id === selectedTeam);
 
   useEffect(() => {
-    // For now fetch all teams — in a real app filter by coach's programs
-    api.get('/leagues').then(() => {
-      // placeholder: coaches would see only their teams
-    });
+    api.get<Team[]>('/teams/mine')
+      .then((r) => {
+        setTeams(r.data);
+        setSelectedTeam(r.data[0]?.id ?? '');
+      })
+      .catch((err) => {
+        setTeams([]);
+        setRosterMsg({ severity: 'error', text: errorMessage(err, 'Could not load your teams') });
+      });
+    api.get<Team[]>('/teams').then((r) => setOpponents(r.data));
   }, []);
 
-  const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const loadRoster = useCallback(async (teamId: string) => {
+    const r = await api.get<ManagedPlayer[]>(`/teams/${teamId}/managed-roster`);
+    setRoster(r.data);
+  }, []);
+
+  const loadSchedule = useCallback(async (teamId: string) => {
+    const r = await api.get<ScheduledGame[]>(`/teams/${teamId}/schedule`);
+    setSchedule(r.data);
+  }, []);
+
+  useEffect(() => {
+    setRoster([]);
+    setSchedule([]);
+    setSelectedGame(null);
+    setNewGame(EMPTY_GAME);
+    setGameMsg(null);
+    if (!selectedTeam) return;
+    loadRoster(selectedTeam);
+    loadSchedule(selectedTeam);
+  }, [selectedTeam, loadRoster, loadSchedule]);
+
+  const handleCsvUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file || !selectedTeam) return;
     const form = new FormData();
     form.append('roster', file);
     form.append('teamId', selectedTeam);
     try {
-      const r = await api.post('/players/csv-upload', form, { headers: { 'Content-Type': 'multipart/form-data' } });
-      setUploadMsg(`Imported ${r.data.imported} players successfully.`);
-    } catch (err: any) {
-      setUploadMsg(err.response?.data?.error || 'Upload failed');
+      const r = await api.post<{ imported: number; inviteFailures: string[] }>(
+        '/players/csv-upload', form, { headers: { 'Content-Type': 'multipart/form-data' } }
+      );
+      const failed = r.data.inviteFailures.length
+        ? ` Invitation email failed for: ${r.data.inviteFailures.join(', ')}.`
+        : '';
+      setRosterMsg({ severity: failed ? 'error' : 'success', text: `Imported ${r.data.imported} player(s).${failed}` });
+      await loadRoster(selectedTeam);
+    } catch (err) {
+      setRosterMsg({ severity: 'error', text: errorMessage(err, 'Upload failed') });
+    } finally {
+      // lets the same file be chosen again after fixing it
+      input.value = '';
     }
   };
 
-  const downloadTemplate = () => {
-    window.location.href = '/api/players/csv-template';
+  // A plain link cannot send the login token, so fetch the file and save it.
+  const downloadTemplate = async () => {
+    const r = await api.get<Blob>('/players/csv-template', { responseType: 'blob' });
+    const url = URL.createObjectURL(r.data);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'roster_template.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const setApproval = async (playerId: string, approved: boolean) => {
+    try {
+      await api.patch(`/players/${playerId}/email-approval`, { approved });
+      await loadRoster(selectedTeam);
+    } catch (err) {
+      setRosterMsg({ severity: 'error', text: errorMessage(err, 'Could not update approval') });
+    }
   };
 
   const addGame = async () => {
-    if (!selectedTeam || !newGame.awayTeamId || !newGame.gameDate) return;
+    const { opponentId, venue, ...details } = newGame;
+    if (!selectedTeam || !opponentId || !details.gameDate) {
+      setGameMsg({ severity: 'error', text: 'Choose an opponent and a date.' });
+      return;
+    }
+    const home = venue === 'home';
     try {
-      await api.post('/games', { homeTeamId: selectedTeam, ...newGame });
-      setGameMsg('Game added successfully.');
-      if (selectedTeam) {
-        const r = await api.get(`/teams/${selectedTeam}/schedule`);
-        setSchedule(r.data);
-      }
-    } catch (err: any) {
-      setGameMsg(err.response?.data?.error || 'Failed to add game');
+      await api.post('/games', {
+        ...details,
+        homeTeamId: home ? selectedTeam : opponentId,
+        awayTeamId: home ? opponentId : selectedTeam,
+      });
+      setGameMsg({ severity: 'success', text: 'Game added.' });
+      await loadSchedule(selectedTeam);
+    } catch (err) {
+      setGameMsg({ severity: 'error', text: errorMessage(err, 'Failed to add game') });
     }
   };
+
+  const pickOpponent = (opponentId: string) => {
+    const opponent = opponents.find((t) => t.id === opponentId);
+    setNewGame((g) => ({ ...g, opponentId, isConference: opponent?.conference_id === team?.conference_id }));
+  };
+
+  const yesNo = (label: string, key: 'isConference' | 'isInState') => (
+    <Grid item xs={6} sm={2}>
+      <FormControl fullWidth size="small">
+        <InputLabel>{label}</InputLabel>
+        <Select value={newGame[key] ? 'yes' : 'no'} label={label}
+          onChange={(e) => setNewGame((g) => ({ ...g, [key]: e.target.value === 'yes' }))}>
+          <MenuItem value="yes">Yes</MenuItem>
+          <MenuItem value="no">No</MenuItem>
+        </Select>
+      </FormControl>
+    </Grid>
+  );
+
+  const headerRow = (headings: string[]) => (
+    <TableHead>
+      <TableRow sx={{ bgcolor: 'primary.dark' }}>
+        {headings.map((h) => (
+          <TableCell key={h} sx={{ color: 'white', fontWeight: 700 }}>{h}</TableCell>
+        ))}
+      </TableRow>
+    </TableHead>
+  );
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -207,6 +339,23 @@ export default function CoachDashboard() {
       <Typography variant="body2" color="text.secondary" mb={3}>
         Welcome, {user?.firstName}. Manage your team's roster, schedule, and game statistics below.
       </Typography>
+
+      {teams?.length === 0 && !rosterMsg && (
+        <Alert severity="info">You are not assigned to a team yet. Contact a league admin.</Alert>
+      )}
+      {teams && teams.length > 1 && (
+        <FormControl size="small" sx={{ minWidth: 280, mb: 2 }}>
+          <InputLabel>Team</InputLabel>
+          <Select value={selectedTeam} label="Team" onChange={(e) => setSelectedTeam(e.target.value)}>
+            {teams.map((t) => (
+              <MenuItem key={t.id} value={t.id}>{t.school_name} ({t.season_year})</MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      )}
+      {teams?.length === 1 && (
+        <Typography variant="h6" mb={2}>{teams[0].school_name} ({teams[0].season_year})</Typography>
+      )}
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
         <Tab label="Roster" />
@@ -218,22 +367,48 @@ export default function CoachDashboard() {
       {tab === 0 && (
         <Box>
           <Typography variant="h6" gutterBottom>Roster Management</Typography>
-          <Card variant="outlined" sx={{ p: 3 }}>
+          <Card variant="outlined" sx={{ p: 3, mb: 3 }}>
             <Typography variant="body2" gutterBottom>
               Download the CSV template, fill it in with your players, then upload it to create or update your roster.
-              Players will receive an email invitation automatically.
+              New players receive an email invitation.
             </Typography>
             <Box sx={{ display: 'flex', gap: 2, mt: 2, flexWrap: 'wrap' }}>
               <Button variant="outlined" startIcon={<DownloadIcon />} onClick={downloadTemplate}>
                 Download Template
               </Button>
-              <Button variant="contained" startIcon={<UploadIcon />} onClick={() => fileRef.current?.click()}>
+              <Button variant="contained" startIcon={<UploadIcon />} disabled={!selectedTeam}
+                onClick={() => fileRef.current?.click()}>
                 Upload Roster CSV
               </Button>
-              <input ref={fileRef} type="file" accept=".csv" hidden onChange={handleCsvUpload} />
+              <input ref={fileRef} data-testid="roster-file" type="file" accept=".csv" hidden onChange={handleCsvUpload} />
             </Box>
-            {uploadMsg && <Alert severity={uploadMsg.includes('success') ? 'success' : 'error'} sx={{ mt: 2 }}>{uploadMsg}</Alert>}
+            {rosterMsg && <Alert severity={rosterMsg.severity} sx={{ mt: 2 }}>{rosterMsg.text}</Alert>}
           </Card>
+
+          {roster.length > 0 && (
+            <TableContainer component={Paper} variant="outlined">
+              <Table size="small">
+                {headerRow(['#', 'Name', 'Position', 'Grad Year', 'Email', 'Share email publicly'])}
+                <TableBody>
+                  {roster.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell>{p.jersey_number}</TableCell>
+                      <TableCell>{p.first_name} {p.last_name}</TableCell>
+                      <TableCell sx={{ textTransform: 'capitalize' }}>{p.position.replace('_', ' ')}</TableCell>
+                      <TableCell>{p.grad_year}</TableCell>
+                      <TableCell>{p.email}</TableCell>
+                      <TableCell>
+                        <Switch checked={p.email_approved}
+                          inputProps={{ 'aria-label': `Approve email for ${p.first_name} ${p.last_name}` }}
+                          onChange={(e) => setApproval(p.id, e.target.checked)} />
+                        {p.email_requested && !p.email_approved && <Chip label="Requested" size="small" color="warning" />}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
         </Box>
       )}
 
@@ -241,18 +416,33 @@ export default function CoachDashboard() {
       {tab === 1 && (
         <Box>
           <Typography variant="h6" gutterBottom>Add Game</Typography>
-          {gameMsg && <Alert severity={gameMsg.includes('success') ? 'success' : 'error'} sx={{ mb: 2 }}>{gameMsg}</Alert>}
+          {gameMsg && <Alert severity={gameMsg.severity} sx={{ mb: 2 }}>{gameMsg.text}</Alert>}
           <Card variant="outlined" sx={{ p: 3, mb: 3 }}>
             <Grid container spacing={2}>
-              <Grid item xs={12} sm={6}>
+              <Grid item xs={12} sm={5}>
                 <TextField fullWidth size="small" label="Game Date & Time" type="datetime-local"
                   InputLabelProps={{ shrink: true }}
                   value={newGame.gameDate} onChange={(e) => setNewGame((g) => ({ ...g, gameDate: e.target.value }))} />
               </Grid>
-              <Grid item xs={12} sm={6}>
-                <TextField fullWidth size="small" label="Away Team ID (temporary)"
-                  value={newGame.awayTeamId} onChange={(e) => setNewGame((g) => ({ ...g, awayTeamId: e.target.value }))}
-                  helperText="Team search coming soon" />
+              <Grid item xs={12} sm={5}>
+                <FormControl fullWidth size="small">
+                  <InputLabel>Opponent</InputLabel>
+                  <Select value={newGame.opponentId} label="Opponent" onChange={(e) => pickOpponent(e.target.value)}>
+                    {opponents
+                      .filter((t) => t.id !== selectedTeam && t.season_year === team?.season_year)
+                      .map((t) => <MenuItem key={t.id} value={t.id}>{t.school_name}</MenuItem>)}
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid item xs={12} sm={2}>
+                <FormControl fullWidth size="small">
+                  <InputLabel>Home/Away</InputLabel>
+                  <Select value={newGame.venue} label="Home/Away"
+                    onChange={(e) => setNewGame((g) => ({ ...g, venue: e.target.value }))}>
+                    <MenuItem value="home">Home</MenuItem>
+                    <MenuItem value="away">Away</MenuItem>
+                  </Select>
+                </FormControl>
               </Grid>
               <Grid item xs={12} sm={4}>
                 <FormControl fullWidth size="small">
@@ -266,26 +456,8 @@ export default function CoachDashboard() {
                   </Select>
                 </FormControl>
               </Grid>
-              <Grid item xs={6} sm={2}>
-                <FormControl fullWidth size="small">
-                  <InputLabel>Conf?</InputLabel>
-                  <Select value={newGame.isConference ? 'yes' : 'no'} label="Conf?"
-                    onChange={(e) => setNewGame((g) => ({ ...g, isConference: e.target.value === 'yes' }))}>
-                    <MenuItem value="yes">Yes</MenuItem>
-                    <MenuItem value="no">No</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
-              <Grid item xs={6} sm={2}>
-                <FormControl fullWidth size="small">
-                  <InputLabel>In State?</InputLabel>
-                  <Select value={newGame.isInState ? 'yes' : 'no'} label="In State?"
-                    onChange={(e) => setNewGame((g) => ({ ...g, isInState: e.target.value === 'yes' }))}>
-                    <MenuItem value="yes">Yes</MenuItem>
-                    <MenuItem value="no">No</MenuItem>
-                  </Select>
-                </FormControl>
-              </Grid>
+              {yesNo('Conf?', 'isConference')}
+              {yesNo('In State?', 'isInState')}
               <Grid item xs={12} sm={4}>
                 <TextField fullWidth size="small" label="Field Name"
                   value={newGame.fieldName} onChange={(e) => setNewGame((g) => ({ ...g, fieldName: e.target.value }))} />
@@ -295,7 +467,7 @@ export default function CoachDashboard() {
                   value={newGame.fieldAddress} onChange={(e) => setNewGame((g) => ({ ...g, fieldAddress: e.target.value }))} />
               </Grid>
               <Grid item xs={12}>
-                <Button variant="contained" onClick={addGame}>Add Game</Button>
+                <Button variant="contained" onClick={addGame} disabled={!selectedTeam}>Add Game</Button>
               </Grid>
             </Grid>
           </Card>
@@ -303,13 +475,7 @@ export default function CoachDashboard() {
           {schedule.length > 0 && (
             <TableContainer component={Paper} variant="outlined">
               <Table size="small">
-                <TableHead>
-                  <TableRow sx={{ bgcolor: 'primary.dark' }}>
-                    {['Date', 'Opponent', 'Type', 'Status', 'Action'].map((h) => (
-                      <TableCell key={h} sx={{ color: 'white', fontWeight: 700 }}>{h}</TableCell>
-                    ))}
-                  </TableRow>
-                </TableHead>
+                {headerRow(['Date', 'Opponent', 'Type', 'Status', 'Action'])}
                 <TableBody>
                   {schedule.map((g) => (
                     <TableRow key={g.id}>
@@ -340,10 +506,10 @@ export default function CoachDashboard() {
       {tab === 2 && (
         <Box>
           <Typography variant="h6" gutterBottom>
-            Enter Game Stats{selectedGame ? ` — vs ${selectedGame.away_team_name} on ${new Date(selectedGame.game_date).toLocaleDateString()}` : ''}
+            Enter Game Stats{selectedGame ? `: ${selectedGame.away_team_name} at ${selectedGame.home_team_name}, ${new Date(selectedGame.game_date).toLocaleDateString()}` : ''}
           </Typography>
           {selectedGame && selectedTeam
-            ? <StatEntryGrid teamId={selectedTeam} game={selectedGame} />
+            ? <StatEntryGrid key={selectedGame.id} teamId={selectedTeam} game={selectedGame} />
             : <Typography variant="body2" color="text.secondary">Select a game from the Schedule tab to enter stats.</Typography>}
         </Box>
       )}

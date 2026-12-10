@@ -2,8 +2,43 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
 import { getTeamRoster } from '../db/players';
+import { canManageTeam, getAllTeams, getManageableTeams } from '../db/permissions';
+import { getManagedRoster } from '../db/roster';
 
 export const teamRouter = Router();
+
+// GET /api/teams — every active team, for picking an opponent
+teamRouter.get('/', async (_req: Request, res: Response) => {
+  try {
+    return res.json(await getAllTeams());
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// GET /api/teams/mine — teams the logged-in coach or admin can manage (must precede /:teamId)
+teamRouter.get('/mine', requireAuth, requireRole('coach', 'admin', 'super_admin'), requireApproved, async (req: Request, res: Response) => {
+  try {
+    return res.json(await getManageableTeams(req.user!));
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// GET /api/teams/:teamId/managed-roster — includes emails, for the team's coach
+teamRouter.get('/:teamId/managed-roster', requireAuth, requireRole('coach', 'admin', 'super_admin'), requireApproved, async (req: Request, res: Response) => {
+  try {
+    if (!(await canManageTeam(req.user!, req.params.teamId))) {
+      return res.status(403).json({ error: 'Not authorized for this team' });
+    }
+    return res.json(await getManagedRoster(req.params.teamId));
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
 
 // GET /api/teams/:teamId — team hub data
 teamRouter.get('/:teamId', async (req: Request, res: Response) => {

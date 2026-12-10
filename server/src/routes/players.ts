@@ -5,7 +5,8 @@ import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
 import { sendPlayerInviteEmail } from '../utils/email';
 import { getPlayerStats, getPlayersForUser, setEmailVisibility, linkPlayerRecords, setEmailApproval, getEmailSharing } from '../db/players';
-import { canManagePlayer } from '../db/permissions';
+import { canManagePlayer, canManageTeam } from '../db/permissions';
+import { importRoster, RosterCsvRow, RosterError } from '../db/roster';
 
 export const playerRouter = Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -111,83 +112,40 @@ playerRouter.post(
     if (!teamId) return res.status(400).json({ error: 'teamId required' });
 
     try {
-      const records = parse(req.file.buffer, {
-        columns: true,
-        skip_empty_lines: true,
-        trim: true,
-      }) as Array<{
-        first_name: string;
-        last_name: string;
-        jersey_number: string;
-        position: string;
-        grad_year: string;
-        email: string;
-      }>;
-
-      // Verify coach owns this team
-      const teamCheck = await pool.query(
-        `SELECT t.program_id FROM teams t
-         JOIN program_coaches pc ON pc.program_id = t.program_id
-         WHERE t.id = $1 AND pc.user_id = $2`,
-        [teamId, req.user!.id]
-      );
-      if (teamCheck.rows.length === 0 && !['admin', 'super_admin'].includes(req.user!.role)) {
+      if (!(await canManageTeam(req.user!, teamId))) {
         return res.status(403).json({ error: 'Not authorized for this team' });
       }
 
-      const programId = teamCheck.rows[0]?.program_id;
-      const seasonYear = new Date().getFullYear();
-      const results = [];
+      let rows: RosterCsvRow[];
+      try {
+        rows = parse(req.file.buffer, { columns: true, skip_empty_lines: true, trim: true }) as RosterCsvRow[];
+      } catch {
+        throw new RosterError('The file is not a valid CSV');
+      }
+      const { imported, schoolName, added } = await importRoster(teamId, rows);
 
-      for (const row of records) {
-        if (!row.first_name || !row.last_name || !row.email) continue;
-
-        // Upsert player by email within program
-        const existing = await pool.query(
-          'SELECT id FROM players WHERE invite_email = $1 AND program_id = $2',
-          [row.email.toLowerCase(), programId]
-        );
-
-        let playerId: string;
-        if (existing.rows.length > 0) {
-          playerId = existing.rows[0].id;
-          await pool.query(
-            `UPDATE players SET first_name=$1, last_name=$2, jersey_number=$3, position=$4, grad_year=$5, updated_at=NOW()
-             WHERE id=$6`,
-            [row.first_name, row.last_name, row.jersey_number, row.position, Number(row.grad_year), playerId]
-          );
-        } else {
-          const newPlayer = await pool.query(
-            `INSERT INTO players (program_id, first_name, last_name, jersey_number, position, grad_year, invite_email)
-             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-            [programId, row.first_name, row.last_name, row.jersey_number, row.position, Number(row.grad_year), row.email.toLowerCase()]
-          );
-          playerId = newPlayer.rows[0].id;
-
-          // Send invite email
-          await sendPlayerInviteEmail(row.email, `${row.first_name} ${row.last_name}`, teamId);
-          await pool.query('UPDATE players SET invite_sent_at = NOW() WHERE id = $1', [playerId]);
-
-          const account = await pool.query<{ id: string }>(
-            'SELECT id FROM users WHERE LOWER(email) = $1',
-            [row.email.toLowerCase()]
-          );
-          if (account.rows.length > 0) await linkPlayerRecords(account.rows[0].id);
+      // The roster is saved at this point, so a mail failure is reported rather than thrown.
+      const inviteFailures: string[] = [];
+      for (const player of added) {
+        try {
+          await sendPlayerInviteEmail(player.email, player.name, schoolName);
+          await pool.query('UPDATE players SET invite_sent_at = NOW() WHERE id = $1', [player.id]);
+        } catch (err) {
+          console.error(err);
+          inviteFailures.push(player.name);
         }
 
-        // Add to roster for this season if not already there
-        await pool.query(
-          `INSERT INTO roster_entries (team_id, player_id, season_year)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (team_id, player_id, season_year) DO NOTHING`,
-          [teamId, playerId, seasonYear]
+        // A coach may add someone who already has an account.
+        const account = await pool.query<{ id: string }>(
+          'SELECT id FROM users WHERE LOWER(email) = $1',
+          [player.email]
         );
-
-        results.push({ playerId, name: `${row.first_name} ${row.last_name}` });
+        if (account.rows.length > 0) await linkPlayerRecords(account.rows[0].id);
       }
 
-      return res.json({ imported: results.length, players: results });
+      return res.json({ imported, inviteFailures });
     } catch (err) {
+      if (err instanceof RosterError) return res.status(400).json({ error: err.message });
       console.error(err);
       return res.status(500).json({ error: 'Server error' });
     }
@@ -197,7 +155,7 @@ playerRouter.post(
 // GET /api/players/csv-template — download blank CSV template
 playerRouter.get('/csv-template', requireAuth, requireRole('coach', 'admin', 'super_admin'), (_req: Request, res: Response) => {
   const headers = 'first_name,last_name,jersey_number,position,grad_year,email\n';
-  const example = 'John,Smith,22,attack,2026,jsmith@email.com\n';
+  const example = 'John,Smith,22,attack,2026,jsmith@example.com\n';
   res.setHeader('Content-Type', 'text/csv');
   res.setHeader('Content-Disposition', 'attachment; filename="roster_template.csv"');
   return res.send(headers + example);
