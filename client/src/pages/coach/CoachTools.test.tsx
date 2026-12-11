@@ -13,6 +13,7 @@ const player = {
   id: 'p1', first_name: 'Alex', last_name: 'Sample', jersey_number: '1', position: 'goalie',
   grad_year: 2027, email: 'alex@example.com', email_requested: false, email_approved: false,
 };
+const skater = { ...player, id: 'p2', first_name: 'Sam', jersey_number: '7', position: 'attack' };
 const game = {
   id: 'g1', game_date: '2026-04-10T19:00:00Z', game_type: 'regular_season', status: 'completed',
   home_team_id: 't1', home_team_name: 'Test School', away_team_name: 'Rival',
@@ -21,13 +22,13 @@ const game = {
 beforeEach(() => {
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (url === '/teams/mine') return { data: [team] };
-    if (url === '/teams/t1/managed-roster') return { data: [player] };
+    if (url === '/teams/t1/managed-roster') return { data: [player, skater] };
     if (url === '/teams/t1/schedule') return { data: [game] };
     if (url === '/games/g1/team-stats/t1') {
       return {
         data: {
           periods: [{ period_number: 1, home_score: 9, away_score: 4 }],
-          players: [{ player_id: 'p1', goals: 3, goals_allowed: 4, unforced_turnovers: 2 }],
+          players: [{ player_id: 'p1', goals: 3, saves: 9 }],
         },
       };
     }
@@ -69,18 +70,35 @@ describe('player tools', () => {
 });
 
 describe('correcting a finished game', () => {
-  it('opens the saved stats instead of a blank grid, and saves goals allowed', async () => {
+  const openGrid = async () => {
     fireEvent.click(await screen.findByRole('tab', { name: /schedule/i }));
     fireEvent.click(await screen.findByRole('button', { name: /edit stats/i }));
+  };
 
+  it('opens the saved stats instead of a blank grid and saves them back', async () => {
+    await openGrid();
     const goals = await screen.findByLabelText('Goals for Alex Sample');
     await waitFor(() => expect((goals as HTMLInputElement).value).toBe('3'));
-    expect((screen.getByLabelText('Goals allowed for Alex Sample') as HTMLInputElement).value).toBe('4');
 
     fireEvent.click(screen.getByRole('button', { name: /save game stats/i }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
-    const body = vi.mocked(api.post).mock.calls[0][1] as { playerStats: { goals: number; goals_allowed: number; unforced_turnovers: number }[]; periods: unknown[] };
-    expect(body.playerStats[0]).toMatchObject({ goals: 3, goals_allowed: 4, unforced_turnovers: 2 });
+    const body = vi.mocked(api.post).mock.calls[0][1] as { playerStats: Record<string, number | string>[]; periods: unknown[] };
+    expect(body.playerStats[0]).toMatchObject({ player_id: 'p1', goals: 3, saves: 9 });
     expect(body.periods).toEqual([{ period_number: 1, home_score: 9, away_score: 4 }]);
+  });
+
+  it('records goals, assists, ground balls, faceoff wins, caused turnovers and goalie saves only', async () => {
+    await openGrid();
+    await screen.findByLabelText('Goals for Alex Sample');
+    for (const name of ['Goals', 'Assists', 'Ground balls', 'Faceoff wins', 'Caused turnovers']) {
+      expect(screen.getByLabelText(`${name} for Sam Sample`)).toBeTruthy();
+    }
+    expect(screen.queryByLabelText(/shots/i)).toBeNull();
+  });
+
+  it('only lets goalies have saves', async () => {
+    await openGrid();
+    expect((await screen.findByLabelText('Saves for Alex Sample') as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText('Saves for Sam Sample') as HTMLInputElement).disabled).toBe(true);
   });
 });

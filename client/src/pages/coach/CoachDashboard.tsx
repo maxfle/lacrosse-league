@@ -46,20 +46,15 @@ interface ScheduledGame {
 
 type Message = { severity: 'success' | 'error'; text: string } | null;
 
-// Stat columns for the entry grid
-const PUBLIC_STATS = ['goals','assists','shots_on_cage','shots_off_cage','ground_balls','caused_turnovers','saves','goals_allowed','man_up_goals','man_down_goals','clears_attempted','clears_successful','faceoffs_won','faceoffs_lost','faceoffs_attempted'];
-const PRIVATE_STATS = ['unforced_turnovers'];
-const ALL_STATS = [...PUBLIC_STATS, ...PRIVATE_STATS];
-
-const STAT_LABELS: Record<string, string> = {
-  goals: 'G', assists: 'A', shots_on_cage: 'SOG', shots_off_cage: 'SMiss',
-  ground_balls: 'GB', caused_turnovers: 'CT', saves: 'Sv', goals_allowed: 'GA', man_up_goals: 'MU',
-  man_down_goals: 'MD', clears_attempted: 'ClA', clears_successful: 'ClS',
-  faceoffs_won: 'FOW', faceoffs_lost: 'FOL', faceoffs_attempted: 'FOA',
-  unforced_turnovers: 'UFT*',
-};
-
-const STAT_NAMES: Record<string, string> = { goals: 'Goals', goals_allowed: 'Goals allowed', assists: 'Assists', saves: 'Saves' };
+// The stats a coach records for each player. Saves are for goalies only.
+const STATS = [
+  { key: 'goals', label: 'G', name: 'Goals' },
+  { key: 'assists', label: 'A', name: 'Assists' },
+  { key: 'ground_balls', label: 'GB', name: 'Ground balls' },
+  { key: 'faceoffs_won', label: 'FOW', name: 'Faceoff wins' },
+  { key: 'caused_turnovers', label: 'CT', name: 'Caused turnovers' },
+  { key: 'saves', label: 'Sv', name: 'Saves' },
+] as const;
 
 interface SavedTeamStats {
   periods: { period_number: number; home_score: number; away_score: number }[];
@@ -89,7 +84,7 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }
       const initial: typeof rows = {};
       r.data.forEach((p) => {
         const line = existing?.players.find((x) => x.player_id === p.id);
-        initial[p.id] = Object.fromEntries(ALL_STATS.map((s) => [s, Number(line?.[s]) || 0]));
+        initial[p.id] = Object.fromEntries(STATS.map((s) => [s.key, Number(line?.[s.key]) || 0]));
       });
       setRows(initial);
       if (existing?.periods.length) setPeriods(existing.periods);
@@ -153,16 +148,16 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }
 
       {/* Player stat grid */}
       <Typography variant="caption" color="text.secondary" display="block" mb={1}>
-        * Coach-only stats (never shown publicly)
+        G goals, A assists, GB ground balls, FOW faceoff wins, CT caused turnovers, Sv saves (goalies only).
       </Typography>
       <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
-        <Table size="small" sx={{ minWidth: 900 }}>
+        <Table size="small" sx={{ minWidth: 520 }}>
           <TableHead>
             <TableRow sx={{ bgcolor: 'primary.dark' }}>
               <TableCell sx={{ color: 'white', fontWeight: 700, minWidth: 140 }}>Player</TableCell>
-              {ALL_STATS.map((s) => (
-                <TableCell key={s} align="center" sx={{ color: PRIVATE_STATS.includes(s) ? '#ffcc80' : 'white', fontWeight: 700, minWidth: 45 }}>
-                  {STAT_LABELS[s]}
+              {STATS.map((s) => (
+                <TableCell key={s.key} align="center" sx={{ color: 'white', fontWeight: 700, minWidth: 45 }}>
+                  {s.label}
                 </TableCell>
               ))}
             </TableRow>
@@ -174,15 +169,16 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }
                   <Typography variant="body2">#{p.jersey_number} {p.first_name} {p.last_name}</Typography>
                   <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize' }}>{p.position.replace('_', ' ')}</Typography>
                 </TableCell>
-                {ALL_STATS.map((stat) => (
-                  <TableCell key={stat} align="center" sx={{ p: 0.5 }}>
+                {STATS.map((stat) => (
+                  <TableCell key={stat.key} align="center" sx={{ p: 0.5 }}>
                     <TextField
                       type="number"
                       size="small"
-                      value={rows[p.id]?.[stat] ?? 0}
-                      onChange={(e) => updateCell(p.id, stat, e.target.value)}
-                      inputProps={{ min: 0, 'aria-label': `${STAT_NAMES[stat] ?? STAT_LABELS[stat]} for ${p.first_name} ${p.last_name}`, style: { textAlign: 'center', padding: '4px 2px', width: 36 } }}
-                      sx={{ '& fieldset': { border: 'none' }, bgcolor: PRIVATE_STATS.includes(stat) ? '#fff8e1' : 'transparent' }}
+                      value={rows[p.id]?.[stat.key] ?? 0}
+                      disabled={stat.key === 'saves' && p.position !== 'goalie'}
+                      onChange={(e) => updateCell(p.id, stat.key, e.target.value)}
+                      inputProps={{ min: 0, 'aria-label': `${stat.name} for ${p.first_name} ${p.last_name}`, style: { textAlign: 'center', padding: '4px 2px', width: 36 } }}
+                      sx={{ '& fieldset': { border: 'none' } }}
                     />
                   </TableCell>
                 ))}

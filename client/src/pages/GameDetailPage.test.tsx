@@ -11,11 +11,11 @@ const game = {
   home_team_id: 'h', away_team_id: 'a', home_team_name: 'Brophy Prep', away_team_name: 'Arcadia',
 };
 
-const open = (periods = [{ period_number: 1, home_score: 7, away_score: 3 }, { period_number: 2, home_score: 5, away_score: 4 }]) => {
+const open = (playerStats: object[] = [], periods = [{ period_number: 1, home_score: 7, away_score: 3 }, { period_number: 2, home_score: 5, away_score: 4 }]) => {
   vi.mocked(api.get).mockResolvedValue({
     data: {
       game, periods,
-      playerStats: [], scoringEvents: [], headToHead: [],
+      playerStats, scoringEvents: [], headToHead: [],
     },
   });
   render(
@@ -43,8 +43,22 @@ describe('GameDetailPage', () => {
   });
 
   it('does not invent quarters when only the final score is known', async () => {
-    open([{ period_number: 1, home_score: 12, away_score: 7 }]);
+    open([], [{ period_number: 1, home_score: 12, away_score: 7 }]);
     expect(await screen.findByTestId('final-score')).toBeTruthy();
     expect(screen.queryByText('Q1')).toBeNull();
+  });
+
+  it('shows goals, assists, ground balls, faceoff wins, caused turnovers and saves in the box score', async () => {
+    const line = {
+      player_id: 'p1', team_id: 'h', first_name: 'Alex', last_name: 'Sample', jersey_number: '1', position: 'goalie',
+      goals: 0, assists: 1, shots_on_cage: 0, shots_off_cage: 0, ground_balls: 4, caused_turnovers: 2, saves: 11,
+      man_up_goals: 0, man_down_goals: 0, clears_attempted: 0, clears_successful: 0, faceoffs_won: 6, faceoffs_attempted: 9, draw_controls: 0,
+    };
+    open([line]);
+    await screen.findByText('Alex Sample');
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers).toEqual(expect.arrayContaining(['G', 'A', 'GB', 'FOW', 'CT', 'Saves']));
+    expect(headers).not.toContain('SOG');
+    expect(screen.getByRole('row', { name: /Alex Sample/ }).textContent).toContain('11');
   });
 });

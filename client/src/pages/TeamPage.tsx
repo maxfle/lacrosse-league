@@ -181,7 +181,7 @@ export default function TeamPage() {
               <Table size="small">
                 <TableHead>
                   <TableRow sx={{ bgcolor: 'primary.dark' }}>
-                    {['Player', 'GP', 'G', 'A', 'Pts', 'GB', 'CT', 'SOG'].map((h) => (
+                    {['Player', 'GP', 'G', 'A', 'Pts', 'GB', 'FOW', 'CT', 'Saves'].map((h) => (
                       <TableCell key={h} sx={{ color: 'white', fontWeight: 700 }}>{h}</TableCell>
                     ))}
                   </TableRow>
@@ -199,8 +199,9 @@ export default function TeamPage() {
                       <TableCell>{s.assists}</TableCell>
                       <TableCell>{Number(s.goals) + Number(s.assists)}</TableCell>
                       <TableCell>{s.ground_balls}</TableCell>
+                      <TableCell>{s.faceoffs_won}</TableCell>
                       <TableCell>{s.caused_turnovers}</TableCell>
-                      <TableCell>{s.shots_on_cage}</TableCell>
+                      <TableCell>{s.saves}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

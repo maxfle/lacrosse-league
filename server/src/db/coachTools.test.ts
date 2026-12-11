@@ -3,7 +3,7 @@ import { pool } from './pool';
 import { createTeamFixture, TeamFixture } from '../test/fixtures';
 import { AdminError } from './admin';
 import { getManagedRoster, removeFromRoster, updatePlayer } from './roster';
-import { getGameStatsForTeam } from './gameStats';
+import { findSavesProblem, getGameStatsForTeam } from './gameStats';
 
 let fx: TeamFixture;
 let coach: { id: string; role: 'coach' };
@@ -79,5 +79,16 @@ describe('getGameStatsForTeam', () => {
   it('keeps other coaches out', async () => {
     const game = await fx.addCompletedGame();
     expect(await getGameStatsForTeam(stranger, game, fx.teamId)).toBe('forbidden');
+  });
+});
+
+describe('findSavesProblem', () => {
+  it('allows saves for goalies only', async () => {
+    const goalie = await fx.addPlayer();
+    await pool.query("UPDATE players SET position = 'goalie' WHERE id = $1", [goalie.id]);
+    const attacker = await fx.addPlayer();
+    expect(await findSavesProblem([{ player_id: goalie.id, saves: 8 }])).toBeNull();
+    expect(await findSavesProblem([{ player_id: attacker.id, saves: 0 }])).toBeNull();
+    expect(await findSavesProblem([{ player_id: attacker.id, saves: 3 }])).toMatch(/only goalies/i);
   });
 });

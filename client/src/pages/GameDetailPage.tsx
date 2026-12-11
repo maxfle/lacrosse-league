@@ -49,11 +49,10 @@ export default function GameDetailPage() {
   const sumStats = (stats: PlayerStat[]) => ({
     goals: stats.reduce((s, p) => s + p.goals, 0),
     assists: stats.reduce((s, p) => s + p.assists, 0),
-    shots: stats.reduce((s, p) => s + p.shots_on_cage + p.shots_off_cage, 0),
+    faceoffs_won: stats.reduce((s, p) => s + p.faceoffs_won, 0),
     ground_balls: stats.reduce((s, p) => s + p.ground_balls, 0),
     caused_turnovers: stats.reduce((s, p) => s + p.caused_turnovers, 0),
     saves: stats.reduce((s, p) => s + p.saves, 0),
-    clears_pct: stats.reduce((s, p) => s + p.clears_successful, 0) + '/' + stats.reduce((s, p) => s + p.clears_attempted, 0),
   });
 
   const StatTable = ({ stats }: { stats: PlayerStat[] }) => (
@@ -61,14 +60,14 @@ export default function GameDetailPage() {
       <Table size="small">
         <TableHead>
           <TableRow sx={{ bgcolor: 'primary.dark' }}>
-            {['#', 'Player', 'G', 'A', 'GB', 'CT', 'SOG', 'Saves', 'FO W/A'].map((h) => (
+            {['#', 'Player', 'G', 'A', 'GB', 'FOW', 'CT', 'Saves'].map((h) => (
               <TableCell key={h} sx={{ color: 'white', fontWeight: 700, py: 1 }}>{h}</TableCell>
             ))}
           </TableRow>
         </TableHead>
         <TableBody>
           {stats.length === 0 && (
-            <TableRow><TableCell colSpan={9} sx={{ color: 'text.secondary' }}>No player stats recorded for this game.</TableCell></TableRow>
+            <TableRow><TableCell colSpan={8} sx={{ color: 'text.secondary' }}>No player stats recorded for this game.</TableCell></TableRow>
           )}
           {stats.map((s) => (
             <TableRow key={s.player_id} hover>
@@ -81,10 +80,9 @@ export default function GameDetailPage() {
               <TableCell>{s.goals}</TableCell>
               <TableCell>{s.assists}</TableCell>
               <TableCell>{s.ground_balls}</TableCell>
+              <TableCell>{s.faceoffs_won}</TableCell>
               <TableCell>{s.caused_turnovers}</TableCell>
-              <TableCell>{s.shots_on_cage}</TableCell>
               <TableCell>{s.position === 'goalie' ? s.saves : '—'}</TableCell>
-              <TableCell>{s.faceoffs_attempted > 0 ? `${s.faceoffs_won}/${s.faceoffs_attempted}` : '—'}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -182,13 +180,13 @@ export default function GameDetailPage() {
           <Typography variant="h6" gutterBottom>{game.home_team_name}</Typography>
           <StatTable stats={homeStats} />
           <Box mt={1} mb={2}>
-            {(() => { const t = sumStats(homeStats); return <Typography variant="caption" color="text.secondary">Goals: {t.goals} | Assists: {t.assists} | Shots: {t.shots} | GB: {t.ground_balls} | CT: {t.caused_turnovers} | Clears: {t.clears_pct}</Typography>; })()}
+            {(() => { const t = sumStats(homeStats); return <Typography variant="caption" color="text.secondary">Goals: {t.goals} | Assists: {t.assists} | GB: {t.ground_balls} | FOW: {t.faceoffs_won} | CT: {t.caused_turnovers} | Saves: {t.saves}</Typography>; })()}
           </Box>
 
           <Typography variant="h6" gutterBottom>{game.away_team_name}</Typography>
           <StatTable stats={awayStats} />
           <Box mt={1}>
-            {(() => { const t = sumStats(awayStats); return <Typography variant="caption" color="text.secondary">Goals: {t.goals} | Assists: {t.assists} | Shots: {t.shots} | GB: {t.ground_balls} | CT: {t.caused_turnovers} | Clears: {t.clears_pct}</Typography>; })()}
+            {(() => { const t = sumStats(awayStats); return <Typography variant="caption" color="text.secondary">Goals: {t.goals} | Assists: {t.assists} | GB: {t.ground_balls} | FOW: {t.faceoffs_won} | CT: {t.caused_turnovers} | Saves: {t.saves}</Typography>; })()}
           </Box>
         </Grid>
 

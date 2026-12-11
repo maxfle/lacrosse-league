@@ -35,3 +35,16 @@ export async function getGameStatsForTeam(actor: Actor, gameId: string, teamId: 
   );
   return { periods: periods.rows, players: players.rows };
 }
+
+/** Saves are a goalie stat, so a submission giving saves to anyone else is rejected. */
+export async function findSavesProblem(playerStats: { player_id: string; saves?: number }[] = []): Promise<string | null> {
+  const withSaves = playerStats.filter((s) => (s.saves ?? 0) > 0 && UUID.test(s.player_id)).map((s) => s.player_id);
+  if (withSaves.length === 0) return null;
+  const notGoalies = await pool.query(
+    `SELECT first_name, last_name FROM players WHERE id = ANY($1) AND position <> 'goalie'`,
+    [withSaves]
+  );
+  if (notGoalies.rows.length === 0) return null;
+  const { first_name, last_name } = notGoalies.rows[0];
+  return `Only goalies can have saves (${first_name} ${last_name} is not a goalie)`;
+}
