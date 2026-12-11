@@ -6,6 +6,7 @@ import { pool } from './pool';
 const SCHOOL = 'Brophy Prep';
 
 const ACCOUNTS = [
+  { email: 'test.super@example.com', first: 'Test', last: 'Super', role: 'super_admin' },
   { email: 'test.admin@example.com', first: 'Test', last: 'Admin', role: 'admin' },
   { email: 'test.coach@example.com', first: 'Test', last: 'Coach', role: 'coach' },
   { email: 'test.player@example.com', first: 'Alex', last: 'Sample', role: 'player' },

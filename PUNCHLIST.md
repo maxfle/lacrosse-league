@@ -69,29 +69,32 @@ Also added: a coach or admin must approve before a player's email is shown.
     correct them (before, the grid started from zeros and would have wiped coach-only stats).
     The grid also has a Goals Allowed column.
 
+29. **Recruiting profiles are public once approved.** A profile goes public only after the player
+    asks and a coach approves; then anyone, with no account, can view it. Contact details stay
+    hidden from everyone but the player and their coach.
+30. **Stat entry** records goals, assists, ground balls, faceoff wins, caused turnovers and
+    goalie-only saves, on the same page as the score. This replaces the separate scoring-event
+    idea. The box score and team stats show the same six stats.
+31. **Coaches are emailed** when their team request is approved or rejected.
+32. **Final score**: either coach can report it and either can correct it afterward from Edit
+    Stats. This is the intended rule, so nothing changes.
+
 ## Open
 
-- **Scoring events** (who scored, who assisted, which quarter) cannot be entered; the game
-  page's Scoring Summary stays empty. Needs a per-goal entry screen.
-- **Final score ownership:** either coach in a game can set the score. Needs a rule, for
-  example the home team's coach reports the score and the visitor enters only their own
-  players' stats.
-- A public recruitment profile is only visible to logged-in users. Decide whether college
-  coaches should be able to see it without an account.
-- Coaches are not emailed when a team request is approved or rejected.
-- Promote and league creation were covered by tests but not clicked as a super admin.
+- **AZ Rankings** still shows "unavailable": laxnumbers.com puts a bot-check page in front of
+  its data endpoint, whatever the season. Check their terms or ask for access before launch,
+  or drop the widget. (Off-season data would simply be empty; that is a separate case.)
 - The seeded super admin password still needs to come from an env var before deploy.
+- The game page's Scoring Summary only appears when scoring events exist; nothing enters them
+  now, so it stays hidden. Remove it or leave it for later.
 
 ## Not yet checked
 
-- Super admin login (the seeded account needs its password from an env var first). Admin
-  coach approve/reject was not clicked because it emails the coach. For player: Request Public (sends email). For coach: adding a game and
-  downloading the template in a browser.
 - Clicks and interactions (tabs, dropdowns, forms). Public pages were checked by API
   calls and screenshots only.
 
 ## Local test accounts
 
 Run `SEED_TEST_PASSWORD=<password> npm run db:seed:test-accounts --workspace=server` for
-`test.admin@`, `test.coach@` and `test.player@example.com` (Brophy Prep). Rerun it after
+`test.super@`, `test.admin@`, `test.coach@` and `test.player@example.com` (Brophy Prep). Rerun it after
 `db:seed:arizona`, which removes the roster.
