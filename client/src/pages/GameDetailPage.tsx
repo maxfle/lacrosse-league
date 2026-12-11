@@ -65,6 +65,9 @@ export default function GameDetailPage() {
           </TableRow>
         </TableHead>
         <TableBody>
+          {stats.length === 0 && (
+            <TableRow><TableCell colSpan={9} sx={{ color: 'text.secondary' }}>No player stats recorded for this game.</TableCell></TableRow>
+          )}
           {stats.map((s) => (
             <TableRow key={s.player_id} hover>
               <TableCell>{s.jersey_number}</TableCell>
@@ -94,7 +97,15 @@ export default function GameDetailPage() {
         <CardContent>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
             <Box>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="overline" fontWeight={700} color="text.secondary">
+                {game.status === 'completed' ? 'Final' : game.status === 'cancelled' ? 'Cancelled' : 'Scheduled'}
+              </Typography>
+              {game.status === 'completed' && (
+                <Typography variant="h5" fontWeight={700} data-testid="final-score">
+                  {game.home_team_name} {homeTotal} – {awayTotal} {game.away_team_name}
+                </Typography>
+              )}
+              <Typography variant="caption" color="text.secondary" display="block">
                 {new Date(game.game_date).toLocaleDateString()} · {game.field_name || 'TBD'}
               </Typography>
               <Box sx={{ display: 'flex', gap: 1, mt: 0.5 }}>
