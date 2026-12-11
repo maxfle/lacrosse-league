@@ -40,16 +40,16 @@ Also added: a coach or admin must approve before a player's email is shown.
 17. **"Promote to admin" could demote a super admin** and crashed on a malformed ID.
     Super admins are left alone and a bad ID returns not-found.
 
+18. **Admin dashboard was missing screens.** Added Articles (publish), Leagues (add
+    conferences; super admins also create leagues) and Promote Admin (super admin only).
+
 ## Open: admin
 
-The admin dashboard only has Pending Coach Approvals and Recruiting Period. The spec also
-calls for these, which have no screen (some have server routes already):
-
-- Pending team approvals queue (nothing in the schema tracks team approval yet).
-- League and conference management (server routes exist, no UI).
-- Publishing and editing articles (server routes exist, no UI).
-- Promote users to Admin (super admin only; server route exists, no UI).
+- Pending team approvals queue (spec): nothing in the schema tracks team approval yet, so
+  this needs a design decision first.
+- Articles cannot be edited or unpublished from the dashboard (the edit route exists).
 - The approve-coach route returns a server error for a malformed user ID.
+- Promote and league creation were covered by tests but not clicked as a super admin.
 
 ## Open: public pages
 

@@ -9,6 +9,10 @@ import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import api from '../../api/axios';
 import { errorMessage } from '../../api/errorMessage';
+import { useAuthStore } from '../../store/authStore';
+import ArticlesManager from './ArticlesManager';
+import PromoteUsers from './PromoteUsers';
+import LeaguesManager from './LeaguesManager';
 
 interface PendingCoach { id: string; email: string; first_name: string; last_name: string; created_at: string; }
 interface RecruitingPeriod { period_type: string; start_date: string; end_date: string; }
@@ -136,6 +140,7 @@ function RecruitingPeriodManager() {
 
 export default function AdminDashboard() {
   const [tab, setTab] = useState(0);
+  const isSuperAdmin = useAuthStore((s) => s.user?.role) === 'super_admin';
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -143,9 +148,15 @@ export default function AdminDashboard() {
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
         <Tab label="Pending Approvals" />
         <Tab label="Recruiting Period" />
+        <Tab label="Articles" />
+        <Tab label="Leagues" />
+        {isSuperAdmin && <Tab label="Promote Admin" />}
       </Tabs>
       {tab === 0 && <PendingCoaches />}
       {tab === 1 && <RecruitingPeriodManager />}
+      {tab === 2 && <ArticlesManager />}
+      {tab === 3 && <LeaguesManager canCreateLeague={isSuperAdmin} />}
+      {tab === 4 && isSuperAdmin && <PromoteUsers />}
     </Container>
   );
 }
