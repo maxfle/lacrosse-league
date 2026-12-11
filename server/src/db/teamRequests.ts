@@ -62,7 +62,8 @@ export async function listPendingTeamRequests(): Promise<PendingTeamRequest[]> {
   return result.rows;
 }
 
-type Decision = { status: 'approved' | 'rejected' } | 'not_found' | 'already_decided';
+export interface DecidedRequest { status: 'approved' | 'rejected'; schoolName: string; requesterEmail: string; seasonYear: number }
+type Decision = DecidedRequest | 'not_found' | 'already_decided';
 
 /**
  * Approving adds the school (reusing one with the same name in the league), the team for that
@@ -76,9 +77,10 @@ export async function decideTeamRequest(adminId: string, requestId: string, appr
     await client.query('BEGIN');
     const found = await client.query<{
       requested_by: string; school_name: string; city: string | null; conference_id: string;
-      season_year: number; status: string; league_id: string;
+      season_year: number; status: string; league_id: string; requester_email: string;
     }>(
-      `SELECT r.*, c.league_id FROM team_requests r JOIN conferences c ON c.id = r.conference_id
+      `SELECT r.*, c.league_id, u.email AS requester_email FROM team_requests r
+       JOIN conferences c ON c.id = r.conference_id JOIN users u ON u.id = r.requested_by
        WHERE r.id = $1 FOR UPDATE OF r`,
       [requestId]
     );
@@ -110,7 +112,7 @@ export async function decideTeamRequest(adminId: string, requestId: string, appr
     const status = approved ? 'approved' : 'rejected';
     await client.query('UPDATE team_requests SET status = $2, decided_by = $3, decided_at = NOW() WHERE id = $1', [requestId, status, adminId]);
     await client.query('COMMIT');
-    return { status };
+    return { status, schoolName: req.school_name, requesterEmail: req.requester_email, seasonYear: req.season_year };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

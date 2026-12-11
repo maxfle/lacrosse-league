@@ -53,7 +53,8 @@ describe('decideTeamRequest', () => {
     const coach = await newCoach();
     const r = await requestTeam(coach, { schoolName: school(), city: 'Mesa', conferenceId, seasonYear: 2027 });
     const out = await decideTeamRequest(admin, r.id, true);
-    expect(out).toMatchObject({ status: 'approved' });
+    expect(out).toMatchObject({ status: 'approved', schoolName: expect.stringMatching(/^School /) });
+    expect(out).toHaveProperty('requesterEmail');
     const link = await pool.query(
       `SELECT pc.is_head_coach, t.season_year FROM program_coaches pc
        JOIN teams t ON t.program_id = pc.program_id WHERE pc.user_id = $1`, [coach]);

@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole } from '../middleware/auth';
-import { sendCoachApprovalResult } from '../utils/email';
+import { sendCoachApprovalResult, sendTeamRequestResult } from '../utils/email';
 import { decideTeamRequest, listPendingTeamRequests } from '../db/teamRequests';
 import { AdminError, decideCoach, promoteToAdmin, saveRecruitingPeriod, searchUsers } from '../db/admin';
 
@@ -72,7 +72,15 @@ adminRouter.post('/team-requests/:requestId', async (req: Request, res: Response
     const result = await decideTeamRequest(req.user!.id, req.params.requestId, req.body.approved);
     if (result === 'not_found') return res.status(404).json({ error: 'Request not found' });
     if (result === 'already_decided') return res.status(409).json({ error: 'This request was already decided' });
-    return res.json(result);
+    // The decision is already saved, so an email problem must not turn this into an error.
+    let emailed = true;
+    try {
+      await sendTeamRequestResult(result.requesterEmail, result.schoolName, result.seasonYear, result.status === 'approved');
+    } catch (mailErr) {
+      console.error('Team request email failed', mailErr);
+      emailed = false;
+    }
+    return res.json({ status: result.status, emailed });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });

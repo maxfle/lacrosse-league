@@ -65,6 +65,21 @@ export async function sendCoachApprovalResult(email: string, approved: boolean) 
   });
 }
 
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+
+export async function sendTeamRequestResult(email: string, schoolName: string, seasonYear: number, approved: boolean) {
+  const school = escapeHtml(schoolName);
+  await transporter.sendMail({
+    from: FROM,
+    to: email,
+    subject: `Your team request was ${approved ? 'approved' : 'not approved'} — Lacrosse League`,
+    html: approved
+      ? `<p>${school} (${seasonYear}) has been added to the league. <a href="${CLIENT_URL}/dashboard">Open your dashboard</a> to set up your roster and schedule.</p>`
+      : `<p>Your request to add ${school} (${seasonYear}) was not approved. Please contact the league administrator for more information.</p>`,
+  });
+}
+
 export async function sendProfileVisibilityChanged(email: string, isPublic: boolean) {
   await transporter.sendMail({
     from: FROM,
