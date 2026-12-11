@@ -84,8 +84,8 @@ export default function GameDetailPage() {
               <TableCell>{s.ground_balls}</TableCell>
               <TableCell>{s.faceoffs_won}</TableCell>
               <TableCell>{s.caused_turnovers}</TableCell>
-              <TableCell>{s.position === 'goalie' ? s.saves : '—'}</TableCell>
-              <TableCell>{s.position === 'goalie' ? s.goals_allowed : '—'}</TableCell>
+              <TableCell>{s.position === 'goalie' || s.saves > 0 ? s.saves : '—'}</TableCell>
+              <TableCell>{s.position === 'goalie' || s.goals_allowed > 0 ? s.goals_allowed : '—'}</TableCell>
             </TableRow>
           ))}
         </TableBody>

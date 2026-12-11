@@ -213,8 +213,8 @@ export default function TeamPage() {
                       <TableCell>{s.ground_balls}</TableCell>
                       <TableCell>{s.faceoffs_won}</TableCell>
                       <TableCell>{s.caused_turnovers}</TableCell>
-                      <TableCell>{s.saves}</TableCell>
-                      <TableCell>{s.position === 'goalie' ? s.goals_allowed : '—'}</TableCell>
+                      <TableCell>{s.position === 'goalie' || Number(s.saves) > 0 ? s.saves : '—'}</TableCell>
+                      <TableCell>{s.position === 'goalie' || Number(s.goals_allowed) > 0 ? s.goals_allowed : '—'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

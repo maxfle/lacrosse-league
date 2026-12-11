@@ -107,11 +107,12 @@ describe('correcting a finished game', () => {
     expect(api.post).not.toHaveBeenCalled();
   });
 
-  it('only lets goalies have saves and goals allowed', async () => {
+  it('lets any player have saves and goals allowed, for a field player who steps in as goalie', async () => {
     await openGrid();
-    expect((await screen.findByLabelText('Saves for Alex Sample') as HTMLInputElement).disabled).toBe(false);
-    expect((screen.getByLabelText('Saves for Sam Sample') as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText('Goals allowed for Alex Sample') as HTMLInputElement).disabled).toBe(false);
-    expect((screen.getByLabelText('Goals allowed for Sam Sample') as HTMLInputElement).disabled).toBe(true);
+    for (const player of ['Alex Sample', 'Sam Sample']) {
+      for (const name of ['Saves', 'Goals allowed']) {
+        expect((await screen.findByLabelText(`${name} for ${player}`) as HTMLInputElement).disabled).toBe(false);
+      }
+    }
   });
 });

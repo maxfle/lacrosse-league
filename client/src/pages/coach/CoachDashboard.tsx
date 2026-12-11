@@ -46,7 +46,8 @@ interface ScheduledGame {
 
 type Message = { severity: 'success' | 'error'; text: string } | null;
 
-// The stats a coach records for each player. Saves and goals allowed are for goalies only.
+// The stats a coach records for each player. Any player can have saves and goals allowed,
+// because a field player sometimes has to step in as goalie.
 // "Shots" is the total; shots off goal are stored as shots minus shots on goal.
 const STATS = [
   { key: 'goals', label: 'G', name: 'Goals' },
@@ -56,8 +57,8 @@ const STATS = [
   { key: 'ground_balls', label: 'GB', name: 'Ground balls' },
   { key: 'faceoffs_won', label: 'FOW', name: 'Faceoff wins' },
   { key: 'caused_turnovers', label: 'CT', name: 'Caused turnovers' },
-  { key: 'saves', label: 'Sv', name: 'Saves', goalieOnly: true },
-  { key: 'goals_allowed', label: 'GA', name: 'Goals allowed', goalieOnly: true },
+  { key: 'saves', label: 'Sv', name: 'Saves' },
+  { key: 'goals_allowed', label: 'GA', name: 'Goals allowed' },
 ] as const;
 
 interface SavedTeamStats {
@@ -159,7 +160,7 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }
       {/* Player stat grid */}
       <Typography variant="caption" color="text.secondary" display="block" mb={1}>
         G goals, Sh shots, SOG shots on goal, A assists, GB ground balls, FOW faceoff wins, CT caused turnovers,
-        Sv saves and GA goals allowed (goalies only).
+        Sv saves and GA goals allowed (for a goalie, or a field player who stepped in).
       </Typography>
       <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
         <Table size="small" sx={{ minWidth: 640 }}>
@@ -186,7 +187,6 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }
                       type="number"
                       size="small"
                       value={rows[p.id]?.[stat.key] ?? 0}
-                      disabled={'goalieOnly' in stat && p.position !== 'goalie'}
                       onChange={(e) => updateCell(p.id, stat.key, e.target.value)}
                       inputProps={{ min: 0, 'aria-label': `${stat.name} for ${p.first_name} ${p.last_name}`, style: { textAlign: 'center', padding: '4px 2px', width: 36 } }}
                       sx={{ '& fieldset': { border: 'none' } }}

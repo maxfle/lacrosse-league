@@ -42,6 +42,22 @@ describe('GameDetailPage', () => {
     expect((await screen.findAllByText(/no player stats recorded/i))).toHaveLength(2);
   });
 
+  it('shows saves and goals allowed for a field player who played goalie, and a dash for those who did not', async () => {
+    const base = {
+      team_id: 'h', jersey_number: '9', position: 'attack', goals: 0, assists: 0, shots_on_cage: 0, shots_off_cage: 0,
+      ground_balls: 0, caused_turnovers: 0, man_up_goals: 0, man_down_goals: 0, clears_attempted: 0, clears_successful: 0,
+      faceoffs_won: 0, faceoffs_attempted: 0, draw_controls: 0,
+    };
+    open([
+      { ...base, player_id: 'a', first_name: 'Sub', last_name: 'Goalie', saves: 6, goals_allowed: 3 },
+      { ...base, player_id: 'b', first_name: 'Plain', last_name: 'Attacker', saves: 0, goals_allowed: 0 },
+    ]);
+    await screen.findByText('Sub Goalie');
+    const cells = (name: RegExp) => Array.from(screen.getByRole('row', { name }).querySelectorAll('td')).map((c) => c.textContent);
+    expect(cells(/Sub Goalie/).slice(-2)).toEqual(['6', '3']);
+    expect(cells(/Plain Attacker/).slice(-2)).toEqual(['—', '—']);
+  });
+
   it('does not invent quarters when only the final score is known', async () => {
     open([], [{ period_number: 1, home_score: 12, away_score: 7 }]);
     expect(await screen.findByTestId('final-score')).toBeTruthy();

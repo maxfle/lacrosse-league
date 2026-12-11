@@ -3,7 +3,7 @@ import { pool } from './pool';
 import { createTeamFixture, TeamFixture } from '../test/fixtures';
 import { AdminError } from './admin';
 import { getManagedRoster, removeFromRoster, updatePlayer } from './roster';
-import { findGoalieStatsProblem, getGameStatsForTeam } from './gameStats';
+import { getGameStatsForTeam } from './gameStats';
 
 let fx: TeamFixture;
 let coach: { id: string; role: 'coach' };
@@ -82,15 +82,16 @@ describe('getGameStatsForTeam', () => {
   });
 });
 
-describe('findGoalieStatsProblem', () => {
-  it('allows saves and goals allowed for goalies only', async () => {
-    const goalie = await fx.addPlayer();
-    await pool.query("UPDATE players SET position = 'goalie' WHERE id = $1", [goalie.id]);
-    const attacker = await fx.addPlayer();
-    expect(await findGoalieStatsProblem([{ player_id: goalie.id, saves: 8 }])).toBeNull();
-    expect(await findGoalieStatsProblem([{ player_id: attacker.id, saves: 0 }])).toBeNull();
-    expect(await findGoalieStatsProblem([{ player_id: attacker.id, saves: 3 }])).toMatch(/only goalies/i);
-    expect(await findGoalieStatsProblem([{ player_id: attacker.id, goals_allowed: 2 }])).toMatch(/only goalies/i);
-    expect(await findGoalieStatsProblem([{ player_id: goalie.id, goals_allowed: 7, goals: 1, ground_balls: 3, caused_turnovers: 1 }])).toBeNull();
+describe('a field player who steps in as goalie', () => {
+  it('keeps saves and goals allowed without a separate profile', async () => {
+    const attacker = await fx.addPlayer(); // addPlayer makes an attacker
+    const game = await fx.addCompletedGame();
+    await pool.query(
+      'INSERT INTO player_game_stats (game_id, player_id, team_id, goals, saves, goals_allowed) VALUES ($1, $2, $3, 2, 5, 3)',
+      [game, attacker.id, fx.teamId]
+    );
+    const out = await getGameStatsForTeam(coach, game, fx.teamId);
+    if (typeof out === 'string') throw new Error(out);
+    expect(out.players.find((x) => x.player_id === attacker.id)).toMatchObject({ goals: 2, saves: 5, goals_allowed: 3 });
   });
 });

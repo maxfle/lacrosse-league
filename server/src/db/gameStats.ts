@@ -35,20 +35,3 @@ export async function getGameStatsForTeam(actor: Actor, gameId: string, teamId: 
   );
   return { periods: periods.rows, players: players.rows };
 }
-
-/** Saves and goals allowed are goalie stats, so a submission giving them to anyone else is rejected. */
-export async function findGoalieStatsProblem(
-  playerStats: ({ player_id: string } & Partial<Record<(typeof COUNTING_STATS)[number], number>>)[] = []
-): Promise<string | null> {
-  const flagged = playerStats
-    .filter((s) => ((s.saves ?? 0) > 0 || (s.goals_allowed ?? 0) > 0) && UUID.test(s.player_id))
-    .map((s) => s.player_id);
-  if (flagged.length === 0) return null;
-  const notGoalies = await pool.query(
-    `SELECT first_name, last_name FROM players WHERE id = ANY($1) AND position <> 'goalie'`,
-    [flagged]
-  );
-  if (notGoalies.rows.length === 0) return null;
-  const { first_name, last_name } = notGoalies.rows[0];
-  return `Only goalies can have saves or goals allowed (${first_name} ${last_name} is not a goalie)`;
-}
