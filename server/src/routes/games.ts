@@ -2,79 +2,24 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
 import { canManageTeam, findStatsViolation, getEditableGameTeams } from '../db/permissions';
+import { getTickerGames, TICKER_GROUPS, TickerGroup } from '../db/tickers';
 
 export const gameRouter = Router();
 
-// GET /api/games/recent?level=varsity|jv — last 21 days, for score ticker
-gameRouter.get('/recent', async (req: Request, res: Response) => {
-  const { level } = req.query;
-  try {
-    let query = `
-      SELECT g.id, g.game_date, g.status, g.is_conference, g.is_in_state,
-        hp.school_name AS home_team_name, g.home_team_id,
-        ap.school_name AS away_team_name, g.away_team_id,
-        (SELECT COALESCE(SUM(gp.home_score), 0) FROM game_periods gp WHERE gp.game_id = g.id) AS home_total,
-        (SELECT COALESCE(SUM(gp.away_score), 0) FROM game_periods gp WHERE gp.game_id = g.id) AS away_total
-      FROM games g
-      JOIN teams ht ON ht.id = g.home_team_id
-      JOIN conferences hc ON hc.id = ht.conference_id
-      JOIN programs hp ON hp.id = ht.program_id
-      JOIN teams at ON at.id = g.away_team_id
-      JOIN conferences ac ON ac.id = at.conference_id
-      JOIN programs ap ON ap.id = at.program_id
-      WHERE g.status = 'completed'
-        AND g.game_date >= NOW() - INTERVAL '21 days'
-    `;
-    const params: string[] = [];
-
-    if (level) {
-      params.push(level as string);
-      query += ` AND (hc.level = $${params.length} OR ac.level = $${params.length})`;
+// GET /api/games/recent?group=upper|lower|jv — last 7 days of results, for the score ticker
+// GET /api/games/upcoming?group=upper|lower|jv — next 7 days, for the score ticker
+for (const kind of ['recent', 'upcoming'] as const) {
+  gameRouter.get(`/${kind}`, async (req: Request, res: Response) => {
+    const group = String(req.query.group ?? 'upper') as TickerGroup;
+    if (!TICKER_GROUPS.includes(group)) return res.status(400).json({ error: 'group must be upper, lower or jv' });
+    try {
+      return res.json(await getTickerGames(kind, group));
+    } catch (err) {
+      console.error(err);
+      return res.status(500).json({ error: 'Server error' });
     }
-
-    query += ' ORDER BY g.game_date DESC LIMIT 20';
-    const result = await pool.query(query, params);
-    return res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: 'Server error' });
-  }
-});
-
-// GET /api/games/upcoming?level=varsity|jv — next 30 days, for score ticker
-gameRouter.get('/upcoming', async (req: Request, res: Response) => {
-  const { level } = req.query;
-  try {
-    let query = `
-      SELECT g.id, g.game_date, g.status,
-        hp.school_name AS home_team_name, g.home_team_id,
-        ap.school_name AS away_team_name, g.away_team_id,
-        g.field_name
-      FROM games g
-      JOIN teams ht ON ht.id = g.home_team_id
-      JOIN conferences hc ON hc.id = ht.conference_id
-      JOIN programs hp ON hp.id = ht.program_id
-      JOIN teams at ON at.id = g.away_team_id
-      JOIN conferences ac ON ac.id = at.conference_id
-      JOIN programs ap ON ap.id = at.program_id
-      WHERE g.status = 'scheduled'
-        AND g.game_date BETWEEN NOW() AND NOW() + INTERVAL '30 days'
-    `;
-    const params: string[] = [];
-
-    if (level) {
-      params.push(level as string);
-      query += ` AND (hc.level = $${params.length} OR ac.level = $${params.length})`;
-    }
-
-    query += ' ORDER BY g.game_date ASC LIMIT 20';
-    const result = await pool.query(query, params);
-    return res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: 'Server error' });
-  }
-});
+  });
+}
 
 // GET /api/games/:gameId — full game detail
 gameRouter.get('/:gameId', async (req: Request, res: Response) => {

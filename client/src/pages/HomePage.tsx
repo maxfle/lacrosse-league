@@ -67,14 +67,15 @@ function ScoreTicker({
       <Paper elevation={1} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: 1.5, py: 1, borderRadius: 2 }}>
         {/* Left: level dropdown */}
         <FormControl size="small" sx={{ width: 140, flexShrink: 0 }}>
-          <InputLabel>Level</InputLabel>
+          <InputLabel>Conference</InputLabel>
           <Select
             value={selectedLevel}
-            label="Level"
+            label="Conference"
             onChange={(e) => { onLevelChange(e.target.value); setPage(0); }}
           >
-            <MenuItem value="varsity">Varsity</MenuItem>
-            <MenuItem value="jv">Junior Varsity</MenuItem>
+            <MenuItem value="upper">Upper</MenuItem>
+            <MenuItem value="lower">Lower</MenuItem>
+            <MenuItem value="jv">JV</MenuItem>
           </Select>
         </FormControl>
 
@@ -217,8 +218,8 @@ function ArizonaRankingsWidget() {
 }
 
 export default function HomePage() {
-  const [recentLevel, setRecentLevel] = useState('varsity');
-  const [upcomingLevel, setUpcomingLevel] = useState('varsity');
+  const [recentLevel, setRecentLevel] = useState('upper');
+  const [upcomingLevel, setUpcomingLevel] = useState('upper');
   const [recentGames, setRecentGames] = useState<GameCard[]>([]);
   const [upcomingGames, setUpcomingGames] = useState<GameCard[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
@@ -233,14 +234,14 @@ export default function HomePage() {
 
   useEffect(() => {
     setLoadingRecent(true);
-    api.get(`/games/recent?level=${recentLevel}`)
+    api.get(`/games/recent?group=${recentLevel}`)
       .then((r) => setRecentGames(r.data))
       .finally(() => setLoadingRecent(false));
   }, [recentLevel]);
 
   useEffect(() => {
     setLoadingUpcoming(true);
-    api.get(`/games/upcoming?level=${upcomingLevel}`)
+    api.get(`/games/upcoming?group=${upcomingLevel}`)
       .then((r) => setUpcomingGames(r.data))
       .finally(() => setLoadingUpcoming(false));
   }, [upcomingLevel]);
