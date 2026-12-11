@@ -8,6 +8,7 @@ import {
 import CheckIcon from '@mui/icons-material/Check';
 import CloseIcon from '@mui/icons-material/Close';
 import api from '../../api/axios';
+import { errorMessage } from '../../api/errorMessage';
 
 interface PendingCoach { id: string; email: string; first_name: string; last_name: string; created_at: string; }
 interface RecruitingPeriod { period_type: string; start_date: string; end_date: string; }
@@ -20,16 +21,24 @@ function PendingCoaches() {
     api.get('/admin/pending-coaches').then((r) => setCoaches(r.data));
   }, []);
 
+  const [error, setError] = useState('');
+
   const handle = async (userId: string, approved: boolean) => {
-    await api.post('/admin/approve-coach', { userId, approved });
-    setCoaches((prev) => prev.filter((c) => c.id !== userId));
-    setMessage(`Coach ${approved ? 'approved' : 'rejected'}.`);
+    setError('');
+    try {
+      await api.post('/admin/approve-coach', { userId, approved });
+      setCoaches((prev) => prev.filter((c) => c.id !== userId));
+      setMessage(`Coach ${approved ? 'approved' : 'rejected'}.`);
+    } catch (err) {
+      setError(errorMessage(err, 'Could not update this coach. Try again.'));
+    }
   };
 
   return (
     <Box>
       <Typography variant="h6" gutterBottom>Pending Coach Approvals</Typography>
       {message && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setMessage('')}>{message}</Alert>}
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       {coaches.length === 0
         ? <Typography variant="body2" color="text.secondary">No pending approvals.</Typography>
         : (
@@ -65,25 +74,33 @@ function PendingCoaches() {
 function RecruitingPeriodManager() {
   const [period, setPeriod] = useState<RecruitingPeriod>({ period_type: 'no_contact', start_date: '', end_date: '' });
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     api.get('/admin/recruiting-period').then((r) => { if (r.data) setPeriod(r.data); });
   }, []);
 
   const save = async () => {
-    await api.post('/admin/recruiting-period', {
-      periodType: period.period_type,
-      startDate: period.start_date,
-      endDate: period.end_date,
-    });
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+    setError('');
+    try {
+      await api.post('/admin/recruiting-period', {
+        periodType: period.period_type,
+        startDate: period.start_date?.split('T')[0],
+        endDate: period.end_date?.split('T')[0],
+      });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err) {
+      setSaved(false);
+      setError(errorMessage(err, 'Could not save the banner. Try again.'));
+    }
   };
 
   return (
     <Box>
       <Typography variant="h6" gutterBottom>NCAA Recruiting Period Banner</Typography>
       {saved && <Alert severity="success" sx={{ mb: 2 }}>Saved successfully.</Alert>}
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <Card variant="outlined" sx={{ p: 2 }}>
         <Grid container spacing={2} alignItems="flex-end">
           <Grid item xs={12} sm={3}>

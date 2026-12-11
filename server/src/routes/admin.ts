@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { sendCoachApprovalResult } from '../utils/email';
+import { AdminError, promoteToAdmin, saveRecruitingPeriod } from '../db/admin';
 
 export const adminRouter = Router();
 
@@ -39,8 +40,8 @@ adminRouter.get('/pending-coaches', async (_req: Request, res: Response) => {
 // POST /api/admin/approve-coach
 adminRouter.post('/approve-coach', async (req: Request, res: Response) => {
   const { userId, approved } = req.body;
-  if (!userId || approved === undefined) {
-    return res.status(400).json({ error: 'userId and approved required' });
+  if (!userId || typeof approved !== 'boolean') {
+    return res.status(400).json({ error: 'userId and approved (true or false) required' });
   }
   try {
     const result = await pool.query(
@@ -63,13 +64,9 @@ adminRouter.post('/recruiting-period', async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'periodType, startDate, endDate required' });
   }
   try {
-    const result = await pool.query(
-      `INSERT INTO recruiting_period (period_type, start_date, end_date, sport, updated_by)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [periodType, startDate, endDate, sport || 'boys_lacrosse', req.user!.id]
-    );
-    return res.json(result.rows[0]);
+    return res.json(await saveRecruitingPeriod(req.user!.id, { periodType, startDate, endDate, sport }));
   } catch (err) {
+    if (err instanceof AdminError) return res.status(400).json({ error: err.message });
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
   }
@@ -80,13 +77,11 @@ adminRouter.post('/promote', requireRole('super_admin'), async (req: Request, re
   const { userId } = req.body;
   if (!userId) return res.status(400).json({ error: 'userId required' });
   try {
-    const result = await pool.query(
-      `UPDATE users SET role = 'admin' WHERE id = $1 RETURNING id, email, first_name, last_name, role`,
-      [userId]
-    );
-    if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
-    return res.json(result.rows[0]);
+    const promoted = await promoteToAdmin(String(userId));
+    if (!promoted) return res.status(404).json({ error: 'User not found' });
+    return res.json(promoted);
   } catch (err) {
+    if (err instanceof AdminError) return res.status(400).json({ error: err.message });
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
   }
