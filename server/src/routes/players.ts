@@ -4,7 +4,8 @@ import { parse } from 'csv-parse/sync';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
 import { sendPlayerInviteEmail } from '../utils/email';
-import { getPlayerStats, getPlayersForUser, setEmailVisibility, linkPlayerRecords, setEmailApproval, getEmailSharing } from '../db/players';
+import { getPlayerStats, getPlayersForUser, setEmailVisibility, linkPlayerRecords, setEmailApproval, getEmailSharing, getPlayer } from '../db/players';
+import { UUID } from '../db/admin';
 import { canManagePlayer, canManageTeam } from '../db/permissions';
 import { importRoster, RosterCsvRow, RosterError } from '../db/roster';
 
@@ -67,19 +68,10 @@ playerRouter.patch('/:playerId/email-approval', requireAuth, requireRole('coach'
 
 // GET /api/players/:playerId — public player profile
 playerRouter.get('/:playerId', async (req: Request, res: Response) => {
-  const { playerId } = req.params;
   try {
-    const result = await pool.query(
-      `SELECT pl.id, pl.first_name, pl.last_name, pl.jersey_number, pl.position, pl.grad_year,
-        pl.program_id, p.school_name,
-        CASE WHEN pl.email_public AND pl.email_coach_approved THEN pl.invite_email END AS email
-       FROM players pl
-       JOIN programs p ON p.id = pl.program_id
-       WHERE pl.id = $1 AND pl.is_active = true`,
-      [playerId]
-    );
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Player not found' });
-    return res.json(result.rows[0]);
+    const player = UUID.test(req.params.playerId) ? await getPlayer(req.params.playerId) : null;
+    if (!player) return res.status(404).json({ error: 'Player not found' });
+    return res.json(player);
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });

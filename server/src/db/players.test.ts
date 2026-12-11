@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, afterAll } from 'vitest';
 import { pool } from './pool';
 import { createTeamFixture, TeamFixture } from '../test/fixtures';
 import {
+  getPlayer,
   getPlayerStats,
   getTeamRoster,
   getPlayersForUser,
@@ -128,5 +129,26 @@ describe('linking accounts to roster entries', () => {
 
   it('rejects an unknown verification token', async () => {
     expect(await verifyEmail('nope')).toBe(false);
+  });
+});
+
+describe('getPlayer', () => {
+  it('includes the current team so the school link can go to a real team page', async () => {
+    const player = await team.addPlayer();
+    const found = await getPlayer(player.id);
+    expect(found?.team_id).toBe(team.teamId);
+    expect(found?.school_name).toBe('Test School');
+  });
+
+  it('says whether a public recruitment profile exists, without exposing it', async () => {
+    const owner = await team.addUser();
+    const player = await team.addPlayer({ userId: owner.id });
+    expect((await getPlayer(player.id))?.has_public_recruitment_profile).toBe(false);
+    await pool.query('INSERT INTO recruitment_profiles (player_id, is_public) VALUES ($1, true)', [player.id]);
+    expect((await getPlayer(player.id))?.has_public_recruitment_profile).toBe(true);
+  });
+
+  it('returns null for an unknown player', async () => {
+    expect(await getPlayer('00000000-0000-0000-0000-000000000000')).toBeNull();
   });
 });

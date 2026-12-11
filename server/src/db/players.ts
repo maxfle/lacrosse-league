@@ -126,3 +126,34 @@ export async function getEmailSharing(actor: Actor, playerId: string): Promise<E
     email: player.invite_email,
   };
 }
+
+export interface PlayerDetail {
+  id: string;
+  first_name: string;
+  last_name: string;
+  jersey_number: string;
+  position: string;
+  grad_year: number;
+  program_id: string;
+  school_name: string;
+  team_id: string | null;
+  email: string | null;
+  has_public_recruitment_profile: boolean;
+}
+
+/** Public player header. Contact details are only included when the player and a coach both allowed it. */
+export async function getPlayer(playerId: string): Promise<PlayerDetail | null> {
+  const result = await pool.query<PlayerDetail>(
+    `SELECT pl.id, pl.first_name, pl.last_name, pl.jersey_number, pl.position, pl.grad_year,
+       pl.program_id, p.school_name,
+       (SELECT re.team_id FROM roster_entries re WHERE re.player_id = pl.id
+         ORDER BY re.season_year DESC LIMIT 1) AS team_id,
+       CASE WHEN pl.email_public AND pl.email_coach_approved THEN pl.invite_email END AS email,
+       EXISTS (SELECT 1 FROM recruitment_profiles rp WHERE rp.player_id = pl.id AND rp.is_public) AS has_public_recruitment_profile
+     FROM players pl
+     JOIN programs p ON p.id = pl.program_id
+     WHERE pl.id = $1 AND pl.is_active = true`,
+    [playerId]
+  );
+  return result.rows[0] ?? null;
+}

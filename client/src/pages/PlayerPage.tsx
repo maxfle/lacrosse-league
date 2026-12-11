@@ -16,9 +16,23 @@ interface EmailSharing {
   email: string;
 }
 
+interface Player {
+  id: string;
+  first_name: string;
+  last_name: string;
+  jersey_number: string;
+  position: string;
+  grad_year: number;
+  program_id: string;
+  team_id: string | null;
+  school_name: string;
+  email: string | null;
+  has_public_recruitment_profile: boolean;
+}
+
 export default function PlayerPage() {
   const { playerId } = useParams();
-  const [player, setPlayer] = useState<any>(null);
+  const [player, setPlayer] = useState<Player | null>(null);
   const [stats, setStats] = useState<any[]>([]);
   const [season, setSeason] = useState<string>('');
   const [loading, setLoading] = useState(true);
@@ -111,7 +125,7 @@ export default function PlayerPage() {
               variant="outlined"
               size="small"
               component={RouterLink}
-              to={`/teams/${player.program_id}`}
+              to={player.team_id ? `/teams/${player.team_id}` : `/players/${player.id}`}
               clickable
             />
           </Box>
@@ -145,9 +159,11 @@ export default function PlayerPage() {
             </Box>
           )}
         </Box>
-        <Button variant="outlined" color="secondary" component={RouterLink} to={`/recruitment/${playerId}`}>
-          Recruitment Profile
-        </Button>
+        {(player.has_public_recruitment_profile || sharing?.isOwner || sharing?.canApprove) && (
+          <Button variant="outlined" color="secondary" component={RouterLink} to={`/recruitment/${playerId}`}>
+            Recruitment Profile
+          </Button>
+        )}
       </Box>
 
       {/* Stat summaries */}
