@@ -34,6 +34,22 @@ Also added: a coach or admin must approve before a player's email is shown.
     exists, and has commitment status fields.
 15. **Highlight links accepted `javascript:` addresses**, which would run in a coach's
     browser. Only web addresses are accepted now.
+16. **Admin recruiting banner** returned a server error for a bad period type and accepted
+    a period that ended before it started. Both are rejected with a clear message now, and
+    the dashboard shows server errors instead of silently doing nothing.
+17. **"Promote to admin" could demote a super admin** and crashed on a malformed ID.
+    Super admins are left alone and a bad ID returns not-found.
+
+## Open: admin
+
+The admin dashboard only has Pending Coach Approvals and Recruiting Period. The spec also
+calls for these, which have no screen (some have server routes already):
+
+- Pending team approvals queue (nothing in the schema tracks team approval yet).
+- League and conference management (server routes exist, no UI).
+- Publishing and editing articles (server routes exist, no UI).
+- Promote users to Admin (super admin only; server route exists, no UI).
+- The approve-coach route returns a server error for a malformed user ID.
 
 ## Open: public pages
 
@@ -64,7 +80,8 @@ Also added: a coach or admin must approve before a player's email is shown.
 
 ## Not yet checked
 
-- Logged-in flows for admin and super admin. For player: Request Public (sends email). For coach: adding a game and
+- Super admin login (the seeded account needs its password from an env var first). Admin
+  coach approve/reject was not clicked because it emails the coach. For player: Request Public (sends email). For coach: adding a game and
   downloading the template in a browser.
 - Clicks and interactions (tabs, dropdowns, forms). Public pages were checked by API
   calls and screenshots only.
