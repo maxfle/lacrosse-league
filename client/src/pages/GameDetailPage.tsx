@@ -11,7 +11,7 @@ interface Period { period_number: number; home_score: number; away_score: number
 interface PlayerStat {
   player_id: string; first_name: string; last_name: string; jersey_number: string; position: string;
   goals: number; assists: number; shots_on_cage: number; shots_off_cage: number;
-  ground_balls: number; caused_turnovers: number; saves: number;
+  ground_balls: number; caused_turnovers: number; saves: number; goals_allowed: number;
   man_up_goals: number; man_down_goals: number; clears_attempted: number; clears_successful: number;
   faceoffs_won: number; faceoffs_attempted: number; draw_controls: number;
   team_id: string;
@@ -60,14 +60,14 @@ export default function GameDetailPage() {
       <Table size="small">
         <TableHead>
           <TableRow sx={{ bgcolor: 'primary.dark' }}>
-            {['#', 'Player', 'G', 'A', 'GB', 'FOW', 'CT', 'Saves'].map((h) => (
+            {['#', 'Player', 'G', 'Sh', 'SOG', 'A', 'GB', 'FOW', 'CT', 'Saves', 'GA'].map((h) => (
               <TableCell key={h} sx={{ color: 'white', fontWeight: 700, py: 1 }}>{h}</TableCell>
             ))}
           </TableRow>
         </TableHead>
         <TableBody>
           {stats.length === 0 && (
-            <TableRow><TableCell colSpan={8} sx={{ color: 'text.secondary' }}>No player stats recorded for this game.</TableCell></TableRow>
+            <TableRow><TableCell colSpan={11} sx={{ color: 'text.secondary' }}>No player stats recorded for this game.</TableCell></TableRow>
           )}
           {stats.map((s) => (
             <TableRow key={s.player_id} hover>
@@ -78,11 +78,14 @@ export default function GameDetailPage() {
                 </RouterLink>
               </TableCell>
               <TableCell>{s.goals}</TableCell>
+              <TableCell>{s.shots_on_cage + s.shots_off_cage}</TableCell>
+              <TableCell>{s.shots_on_cage}</TableCell>
               <TableCell>{s.assists}</TableCell>
               <TableCell>{s.ground_balls}</TableCell>
               <TableCell>{s.faceoffs_won}</TableCell>
               <TableCell>{s.caused_turnovers}</TableCell>
               <TableCell>{s.position === 'goalie' ? s.saves : '—'}</TableCell>
+              <TableCell>{s.position === 'goalie' ? s.goals_allowed : '—'}</TableCell>
             </TableRow>
           ))}
         </TableBody>

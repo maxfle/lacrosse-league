@@ -3,7 +3,7 @@ import { pool } from './pool';
 import { createTeamFixture, TeamFixture } from '../test/fixtures';
 import { AdminError } from './admin';
 import { getManagedRoster, removeFromRoster, updatePlayer } from './roster';
-import { findSavesProblem, getGameStatsForTeam } from './gameStats';
+import { findGoalieStatsProblem, getGameStatsForTeam } from './gameStats';
 
 let fx: TeamFixture;
 let coach: { id: string; role: 'coach' };
@@ -82,13 +82,15 @@ describe('getGameStatsForTeam', () => {
   });
 });
 
-describe('findSavesProblem', () => {
-  it('allows saves for goalies only', async () => {
+describe('findGoalieStatsProblem', () => {
+  it('allows saves and goals allowed for goalies only', async () => {
     const goalie = await fx.addPlayer();
     await pool.query("UPDATE players SET position = 'goalie' WHERE id = $1", [goalie.id]);
     const attacker = await fx.addPlayer();
-    expect(await findSavesProblem([{ player_id: goalie.id, saves: 8 }])).toBeNull();
-    expect(await findSavesProblem([{ player_id: attacker.id, saves: 0 }])).toBeNull();
-    expect(await findSavesProblem([{ player_id: attacker.id, saves: 3 }])).toMatch(/only goalies/i);
+    expect(await findGoalieStatsProblem([{ player_id: goalie.id, saves: 8 }])).toBeNull();
+    expect(await findGoalieStatsProblem([{ player_id: attacker.id, saves: 0 }])).toBeNull();
+    expect(await findGoalieStatsProblem([{ player_id: attacker.id, saves: 3 }])).toMatch(/only goalies/i);
+    expect(await findGoalieStatsProblem([{ player_id: attacker.id, goals_allowed: 2 }])).toMatch(/only goalies/i);
+    expect(await findGoalieStatsProblem([{ player_id: goalie.id, goals_allowed: 7, goals: 1, ground_balls: 3, caused_turnovers: 1 }])).toBeNull();
   });
 });

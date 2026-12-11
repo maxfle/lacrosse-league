@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
 import { canManageTeam, findStatsViolation, getEditableGameTeams } from '../db/permissions';
-import { findSavesProblem, getGameStatsForTeam } from '../db/gameStats';
+import { findGoalieStatsProblem, getGameStatsForTeam } from '../db/gameStats';
 import { getTickerGames, TICKER_GROUPS, TickerGroup } from '../db/tickers';
 
 export const gameRouter = Router();
@@ -147,7 +147,7 @@ gameRouter.post('/:gameId/stats', requireAuth, requireRole('coach', 'admin', 'su
   try {
     const violation = await findStatsViolation(req.user!, gameId, playerStats, scoringEvents);
     if (violation) return res.status(403).json({ error: violation });
-    const savesProblem = await findSavesProblem(playerStats);
+    const savesProblem = await findGoalieStatsProblem(playerStats);
     if (savesProblem) return res.status(400).json({ error: savesProblem });
     editableTeams = await getEditableGameTeams(req.user!, gameId);
   } catch (err) {

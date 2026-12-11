@@ -46,14 +46,18 @@ interface ScheduledGame {
 
 type Message = { severity: 'success' | 'error'; text: string } | null;
 
-// The stats a coach records for each player. Saves are for goalies only.
+// The stats a coach records for each player. Saves and goals allowed are for goalies only.
+// "Shots" is the total; shots off goal are stored as shots minus shots on goal.
 const STATS = [
   { key: 'goals', label: 'G', name: 'Goals' },
+  { key: 'shots', label: 'Sh', name: 'Shots' },
+  { key: 'shots_on_cage', label: 'SOG', name: 'Shots on goal' },
   { key: 'assists', label: 'A', name: 'Assists' },
   { key: 'ground_balls', label: 'GB', name: 'Ground balls' },
   { key: 'faceoffs_won', label: 'FOW', name: 'Faceoff wins' },
   { key: 'caused_turnovers', label: 'CT', name: 'Caused turnovers' },
-  { key: 'saves', label: 'Sv', name: 'Saves' },
+  { key: 'saves', label: 'Sv', name: 'Saves', goalieOnly: true },
+  { key: 'goals_allowed', label: 'GA', name: 'Goals allowed', goalieOnly: true },
 ] as const;
 
 interface SavedTeamStats {
@@ -85,6 +89,7 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }
       r.data.forEach((p) => {
         const line = existing?.players.find((x) => x.player_id === p.id);
         initial[p.id] = Object.fromEntries(STATS.map((s) => [s.key, Number(line?.[s.key]) || 0]));
+        initial[p.id].shots = (Number(line?.shots_on_cage) || 0) + (Number(line?.shots_off_cage) || 0);
       });
       setRows(initial);
       if (existing?.periods.length) setPeriods(existing.periods);
@@ -103,10 +108,15 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }
     setSaving(true);
     setError('');
     try {
-      const playerStats = roster.map((p) => ({
-        player_id: p.id, team_id: teamId,
-        ...rows[p.id],
-      }));
+      const tooMany = roster.find((p) => (rows[p.id]?.shots_on_cage ?? 0) > (rows[p.id]?.shots ?? 0));
+      if (tooMany) {
+        setError(`Shots on goal cannot be more than shots (${tooMany.first_name} ${tooMany.last_name}).`);
+        return;
+      }
+      const playerStats = roster.map((p) => {
+        const { shots, ...line } = rows[p.id];
+        return { player_id: p.id, team_id: teamId, ...line, shots_off_cage: shots - line.shots_on_cage };
+      });
       await api.post(`/games/${game.id}/stats`, { periods, playerStats });
       setSaved(true);
     } catch (err) {
@@ -148,10 +158,11 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }
 
       {/* Player stat grid */}
       <Typography variant="caption" color="text.secondary" display="block" mb={1}>
-        G goals, A assists, GB ground balls, FOW faceoff wins, CT caused turnovers, Sv saves (goalies only).
+        G goals, Sh shots, SOG shots on goal, A assists, GB ground balls, FOW faceoff wins, CT caused turnovers,
+        Sv saves and GA goals allowed (goalies only).
       </Typography>
       <TableContainer component={Paper} variant="outlined" sx={{ overflowX: 'auto' }}>
-        <Table size="small" sx={{ minWidth: 520 }}>
+        <Table size="small" sx={{ minWidth: 640 }}>
           <TableHead>
             <TableRow sx={{ bgcolor: 'primary.dark' }}>
               <TableCell sx={{ color: 'white', fontWeight: 700, minWidth: 140 }}>Player</TableCell>
@@ -175,7 +186,7 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }
                       type="number"
                       size="small"
                       value={rows[p.id]?.[stat.key] ?? 0}
-                      disabled={stat.key === 'saves' && p.position !== 'goalie'}
+                      disabled={'goalieOnly' in stat && p.position !== 'goalie'}
                       onChange={(e) => updateCell(p.id, stat.key, e.target.value)}
                       inputProps={{ min: 0, 'aria-label': `${stat.name} for ${p.first_name} ${p.last_name}`, style: { textAlign: 'center', padding: '4px 2px', width: 36 } }}
                       sx={{ '& fieldset': { border: 'none' } }}

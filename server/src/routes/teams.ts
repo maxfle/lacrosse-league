@@ -164,6 +164,7 @@ teamRouter.get('/:teamId/stats', async (req: Request, res: Response) => {
         SUM(pgs.ground_balls) AS ground_balls,
         SUM(pgs.caused_turnovers) AS caused_turnovers,
         SUM(pgs.saves) AS saves,
+        SUM(pgs.goals_allowed) AS goals_allowed,
         SUM(pgs.faceoffs_won) AS faceoffs_won,
         SUM(pgs.faceoffs_attempted) AS faceoffs_attempted,
         SUM(pgs.draw_controls) AS draw_controls,

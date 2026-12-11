@@ -28,7 +28,7 @@ beforeEach(() => {
       return {
         data: {
           periods: [{ period_number: 1, home_score: 9, away_score: 4 }],
-          players: [{ player_id: 'p1', goals: 3, saves: 9 }],
+          players: [{ player_id: 'p1', goals: 3, shots_on_cage: 5, shots_off_cage: 2, saves: 9, goals_allowed: 4 }],
         },
       };
     }
@@ -83,22 +83,35 @@ describe('correcting a finished game', () => {
     fireEvent.click(screen.getByRole('button', { name: /save game stats/i }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     const body = vi.mocked(api.post).mock.calls[0][1] as { playerStats: Record<string, number | string>[]; periods: unknown[] };
-    expect(body.playerStats[0]).toMatchObject({ player_id: 'p1', goals: 3, saves: 9 });
+    expect(body.playerStats[0]).toMatchObject({ player_id: 'p1', goals: 3, shots_on_cage: 5, shots_off_cage: 2, saves: 9, goals_allowed: 4 });
+    expect((screen.getByLabelText('Shots for Alex Sample') as HTMLInputElement).value).toBe('7');
     expect(body.periods).toEqual([{ period_number: 1, home_score: 9, away_score: 4 }]);
   });
 
-  it('records goals, assists, ground balls, faceoff wins, caused turnovers and goalie saves only', async () => {
+  it('records goals, shots, shots on goal, assists, ground balls, faceoff wins and caused turnovers for everyone', async () => {
     await openGrid();
     await screen.findByLabelText('Goals for Alex Sample');
-    for (const name of ['Goals', 'Assists', 'Ground balls', 'Faceoff wins', 'Caused turnovers']) {
-      expect(screen.getByLabelText(`${name} for Sam Sample`)).toBeTruthy();
+    for (const player of ['Alex Sample', 'Sam Sample']) {
+      for (const name of ['Goals', 'Shots', 'Shots on goal', 'Assists', 'Ground balls', 'Faceoff wins', 'Caused turnovers']) {
+        expect((screen.getByLabelText(`${name} for ${player}`) as HTMLInputElement).disabled).toBe(false);
+      }
     }
-    expect(screen.queryByLabelText(/shots/i)).toBeNull();
   });
 
-  it('only lets goalies have saves', async () => {
+  it('will not save more shots on goal than shots', async () => {
+    await openGrid();
+    fireEvent.change(await screen.findByLabelText('Shots on goal for Sam Sample'), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText('Shots for Sam Sample'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: /save game stats/i }));
+    expect(await screen.findByText(/shots on goal.*more than shots/i)).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('only lets goalies have saves and goals allowed', async () => {
     await openGrid();
     expect((await screen.findByLabelText('Saves for Alex Sample') as HTMLInputElement).disabled).toBe(false);
     expect((screen.getByLabelText('Saves for Sam Sample') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText('Goals allowed for Alex Sample') as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText('Goals allowed for Sam Sample') as HTMLInputElement).disabled).toBe(true);
   });
 });

@@ -48,17 +48,18 @@ describe('GameDetailPage', () => {
     expect(screen.queryByText('Q1')).toBeNull();
   });
 
-  it('shows goals, assists, ground balls, faceoff wins, caused turnovers and saves in the box score', async () => {
+  it('shows goals, shots, shots on goal, assists, ground balls, faceoff wins, caused turnovers, saves and goals allowed in the box score', async () => {
     const line = {
       player_id: 'p1', team_id: 'h', first_name: 'Alex', last_name: 'Sample', jersey_number: '1', position: 'goalie',
-      goals: 0, assists: 1, shots_on_cage: 0, shots_off_cage: 0, ground_balls: 4, caused_turnovers: 2, saves: 11,
+      goals: 2, assists: 1, shots_on_cage: 3, shots_off_cage: 2, ground_balls: 4, caused_turnovers: 2, saves: 11, goals_allowed: 5,
       man_up_goals: 0, man_down_goals: 0, clears_attempted: 0, clears_successful: 0, faceoffs_won: 6, faceoffs_attempted: 9, draw_controls: 0,
     };
     open([line]);
     await screen.findByText('Alex Sample');
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
-    expect(headers).toEqual(expect.arrayContaining(['G', 'A', 'GB', 'FOW', 'CT', 'Saves']));
-    expect(headers).not.toContain('SOG');
-    expect(screen.getByRole('row', { name: /Alex Sample/ }).textContent).toContain('11');
+    // The first four headers belong to the period score table above the box score.
+    expect(headers.slice(4, 15)).toEqual(['#', 'Player', 'G', 'Sh', 'SOG', 'A', 'GB', 'FOW', 'CT', 'Saves', 'GA']);
+    const cells = Array.from(screen.getByRole('row', { name: /Alex Sample/ }).querySelectorAll('td')).map((c) => c.textContent);
+    expect(cells).toEqual(['1', 'Alex Sample', '2', '5', '3', '1', '4', '6', '2', '11', '5']);
   });
 });
