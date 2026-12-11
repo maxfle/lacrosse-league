@@ -3,7 +3,7 @@ import { pool } from '../db/pool';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { sendCoachApprovalResult } from '../utils/email';
 import { decideTeamRequest, listPendingTeamRequests } from '../db/teamRequests';
-import { AdminError, promoteToAdmin, saveRecruitingPeriod, searchUsers } from '../db/admin';
+import { AdminError, decideCoach, promoteToAdmin, saveRecruitingPeriod, searchUsers } from '../db/admin';
 
 export const adminRouter = Router();
 
@@ -45,12 +45,9 @@ adminRouter.post('/approve-coach', async (req: Request, res: Response) => {
     return res.status(400).json({ error: 'userId and approved (true or false) required' });
   }
   try {
-    const result = await pool.query(
-      `UPDATE users SET is_approved = $1 WHERE id = $2 AND role = 'coach' RETURNING email, first_name, last_name`,
-      [approved, userId]
-    );
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Coach not found' });
-    await sendCoachApprovalResult(result.rows[0].email, approved);
+    const coach = await decideCoach(String(userId), approved);
+    if (!coach) return res.status(404).json({ error: 'Coach not found' });
+    await sendCoachApprovalResult(coach.email, approved);
     return res.json({ success: true });
   } catch (err) {
     console.error(err);

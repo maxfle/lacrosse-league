@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from './pool';
 import { createTeamFixture, TeamFixture } from '../test/fixtures';
-import { AdminError, promoteToAdmin, saveRecruitingPeriod } from './admin';
+import { AdminError, decideCoach, promoteToAdmin, saveRecruitingPeriod } from './admin';
 
 let fx: TeamFixture;
 
@@ -65,5 +65,23 @@ describe('promoteToAdmin', () => {
   it('returns null for a user that does not exist or an invalid id', async () => {
     expect(await promoteToAdmin('00000000-0000-0000-0000-000000000000')).toBeNull();
     expect(await promoteToAdmin('not-a-uuid')).toBeNull();
+  });
+});
+
+describe('decideCoach', () => {
+  it('approves a coach and returns their details', async () => {
+    const coach = await fx.addUser({ role: 'coach' });
+    expect(await decideCoach(coach.id, true)).toMatchObject({ email: coach.email });
+    const { rows } = await pool.query('SELECT is_approved FROM users WHERE id = $1', [coach.id]);
+    expect(rows[0].is_approved).toBe(true);
+  });
+
+  it('only changes coaches', async () => {
+    const player = await fx.addUser({ role: 'player' });
+    expect(await decideCoach(player.id, false)).toBeNull();
+  });
+
+  it('returns null for an unknown or malformed id instead of crashing', async () => {
+    expect(await decideCoach('not-a-uuid', true)).toBeNull();
   });
 });

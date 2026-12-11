@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import passport from 'passport';
 import { pool } from '../db/pool';
 import { signToken } from '../utils/jwt';
-import { verifyEmail } from '../db/users';
+import { passwordProblem, verifyEmail } from '../db/users';
 import {
   sendVerificationEmail,
   sendPasswordResetEmail,
@@ -19,6 +19,8 @@ authRouter.post('/signup', async (req: Request, res: Response) => {
   if (!email || !password || !firstName || !lastName) {
     return res.status(400).json({ error: 'All fields required' });
   }
+  const problem = passwordProblem(password);
+  if (problem) return res.status(400).json({ error: problem });
   const allowedRoles = ['coach', 'player'];
   const userRole = allowedRoles.includes(role) ? role : 'player';
 
@@ -145,6 +147,8 @@ authRouter.post('/forgot-password', async (req: Request, res: Response) => {
 authRouter.post('/reset-password', async (req: Request, res: Response) => {
   const { token, password } = req.body;
   if (!token || !password) return res.status(400).json({ error: 'Token and password required' });
+  const problem = passwordProblem(password);
+  if (problem) return res.status(400).json({ error: problem });
 
   try {
     const result = await pool.query(

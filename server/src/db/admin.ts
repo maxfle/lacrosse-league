@@ -82,3 +82,13 @@ export async function searchUsers(query: string): Promise<FoundUser[]> {
   );
   return result.rows;
 }
+
+/** Approves or rejects a coach account. Null if there is no such coach. */
+export async function decideCoach(userId: string, approved: boolean) {
+  if (!UUID.test(userId)) return null;
+  const result = await pool.query<{ email: string; first_name: string; last_name: string }>(
+    `UPDATE users SET is_approved = $1 WHERE id = $2 AND role = 'coach' RETURNING email, first_name, last_name`,
+    [approved, userId]
+  );
+  return result.rows[0] ?? null;
+}
