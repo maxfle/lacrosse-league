@@ -153,11 +153,12 @@ interface LaxRankingRow {
 function ArizonaRankingsWidget() {
   const [rows, setRows] = useState<LaxRankingRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     api.get('/proxy/laxnumbers/ratings?y=2026&v=3013')
       .then((r) => setRows(Array.isArray(r.data) ? r.data : []))
-      .catch(() => setRows([]))
+      .catch(() => { setRows([]); setUnavailable(true); })
       .finally(() => setLoading(false));
   }, []);
 
@@ -188,7 +189,7 @@ function ArizonaRankingsWidget() {
             <Skeleton key={i} height={36} sx={{ mx: 2 }} />
           ))
         ) : ranked.length === 0 ? (
-          <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>No data</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{unavailable ? 'Rankings are unavailable right now. Use the laxnumbers.com link above.' : 'No data'}</Typography>
         ) : (
           ranked.map((row, i) => (
             <Box key={row.ranking}>
