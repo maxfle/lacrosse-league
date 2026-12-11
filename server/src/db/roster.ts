@@ -1,4 +1,6 @@
 import { pool } from './pool';
+import { Actor, canManagePlayer, canManageTeam } from './permissions';
+import { AdminError, UUID } from './admin';
 
 const POSITIONS = ['attack', 'midfield', 'defense', 'goalie', 'faceoff_specialist', 'lsm'];
 
@@ -107,4 +109,53 @@ export async function getManagedRoster(teamId: string): Promise<ManagedRosterRow
     [teamId]
   );
   return result.rows;
+}
+
+export interface PlayerEdit {
+  first_name?: string;
+  last_name?: string;
+  jersey_number?: string;
+  position?: string;
+  grad_year?: number;
+}
+
+/** Corrects a player's basic details. Only the fields provided change. */
+export async function updatePlayer(actor: Actor, playerId: string, edit: PlayerEdit): Promise<ManagedPlayerRow | 'forbidden' | 'not_found'> {
+  if (!UUID.test(playerId)) return 'not_found';
+  const exists = await pool.query('SELECT 1 FROM players WHERE id = $1', [playerId]);
+  if (exists.rows.length === 0) return 'not_found';
+  if (!(await canManagePlayer(actor, playerId))) return 'forbidden';
+
+  for (const field of ['first_name', 'last_name'] as const) {
+    if (edit[field] !== undefined && !edit[field]!.trim()) throw new AdminError('Names cannot be blank');
+  }
+  if (edit.jersey_number !== undefined && !/^\d{1,3}$/.test(edit.jersey_number.trim())) {
+    throw new AdminError('The jersey number must be a number up to 999');
+  }
+  if (edit.position !== undefined && !POSITIONS.includes(edit.position)) {
+    throw new AdminError(`Position must be one of: ${POSITIONS.join(', ')}`);
+  }
+  if (edit.grad_year !== undefined && (!Number.isInteger(edit.grad_year) || edit.grad_year < 2000 || edit.grad_year > 2100)) {
+    throw new AdminError('Enter a graduation year such as 2028');
+  }
+  const result = await pool.query<ManagedPlayerRow>(
+    `UPDATE players SET
+       first_name = COALESCE($2, first_name), last_name = COALESCE($3, last_name),
+       jersey_number = COALESCE($4, jersey_number), position = COALESCE($5::player_position, position),
+       grad_year = COALESCE($6, grad_year), updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, first_name, last_name, jersey_number, position, grad_year`,
+    [playerId, edit.first_name?.trim() ?? null, edit.last_name?.trim() ?? null, edit.jersey_number?.trim() ?? null, edit.position ?? null, edit.grad_year ?? null]
+  );
+  return result.rows[0];
+}
+
+export type ManagedPlayerRow = Pick<ManagedRosterRow, 'id' | 'first_name' | 'last_name' | 'jersey_number' | 'position' | 'grad_year'>;
+
+/** Takes a player off one team's roster. The player and their past stats stay on record. */
+export async function removeFromRoster(actor: Actor, teamId: string, playerId: string): Promise<'removed' | 'forbidden' | 'not_found'> {
+  if (!UUID.test(teamId) || !UUID.test(playerId)) return 'not_found';
+  if (!(await canManageTeam(actor, teamId))) return 'forbidden';
+  const result = await pool.query('DELETE FROM roster_entries WHERE team_id = $1 AND player_id = $2', [teamId, playerId]);
+  return result.rowCount ? 'removed' : 'not_found';
 }

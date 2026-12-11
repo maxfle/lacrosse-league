@@ -5,7 +5,8 @@ import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
 import { sendPlayerInviteEmail } from '../utils/email';
 import { getPlayerStats, getPlayersForUser, setEmailVisibility, linkPlayerRecords, setEmailApproval, getEmailSharing, getPlayer } from '../db/players';
-import { UUID } from '../db/admin';
+import { AdminError, UUID } from '../db/admin';
+import { updatePlayer } from '../db/roster';
 import { canManagePlayer, canManageTeam } from '../db/permissions';
 import { importRoster, RosterCsvRow, RosterError } from '../db/roster';
 
@@ -67,6 +68,21 @@ playerRouter.patch('/:playerId/email-approval', requireAuth, requireRole('coach'
 });
 
 // GET /api/players/:playerId — public player profile
+// PATCH /api/players/:playerId — a coach (or admin) corrects a player's details
+playerRouter.patch('/:playerId', requireAuth, requireRole('coach', 'admin', 'super_admin'), requireApproved, async (req: Request, res: Response) => {
+  const { first_name, last_name, jersey_number, position, grad_year } = req.body;
+  try {
+    const result = await updatePlayer(req.user!, req.params.playerId, { first_name, last_name, jersey_number, position, grad_year });
+    if (result === 'not_found') return res.status(404).json({ error: 'Player not found' });
+    if (result === 'forbidden') return res.status(403).json({ error: 'Forbidden' });
+    return res.json(result);
+  } catch (err) {
+    if (err instanceof AdminError) return res.status(400).json({ error: err.message });
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
 playerRouter.get('/:playerId', async (req: Request, res: Response) => {
   try {
     const player = UUID.test(req.params.playerId) ? await getPlayer(req.params.playerId) : null;

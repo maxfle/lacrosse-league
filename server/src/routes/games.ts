@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole, requireApproved } from '../middleware/auth';
 import { canManageTeam, findStatsViolation, getEditableGameTeams } from '../db/permissions';
+import { getGameStatsForTeam } from '../db/gameStats';
 import { getTickerGames, TICKER_GROUPS, TickerGroup } from '../db/tickers';
 
 export const gameRouter = Router();
@@ -119,6 +120,18 @@ gameRouter.post('/', requireAuth, requireRole('coach', 'admin', 'super_admin'), 
       [homeTeamId, awayTeamId, gameDate, gameType || 'regular_season', isConference ?? true, isInState ?? true, fieldName, fieldAddress]
     );
     return res.status(201).json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// GET /api/games/:gameId/team-stats/:teamId — what this team's coach already saved, for editing
+gameRouter.get('/:gameId/team-stats/:teamId', requireAuth, requireRole('coach', 'admin', 'super_admin'), requireApproved, async (req: Request, res: Response) => {
+  try {
+    const stats = await getGameStatsForTeam(req.user!, req.params.gameId, req.params.teamId);
+    if (stats === 'forbidden') return res.status(403).json({ error: 'Forbidden' });
+    return res.json(stats);
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });

@@ -7,6 +7,7 @@ import { getManagedRoster } from '../db/roster';
 
 import { AdminError, UUID } from '../db/admin';
 import { getTeamHistory } from '../db/teamHistory';
+import { removeFromRoster } from '../db/roster';
 import { listMyTeamRequests, requestTeam } from '../db/teamRequests';
 
 export const teamRouter = Router();
@@ -83,6 +84,19 @@ teamRouter.get('/:teamId', async (req: Request, res: Response) => {
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'Team not found' });
     return res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// DELETE /api/teams/:teamId/roster/:playerId — takes the player off this team's roster
+teamRouter.delete('/:teamId/roster/:playerId', requireAuth, requireRole('coach', 'admin', 'super_admin'), requireApproved, async (req: Request, res: Response) => {
+  try {
+    const result = await removeFromRoster(req.user!, req.params.teamId, req.params.playerId);
+    if (result === 'not_found') return res.status(404).json({ error: 'Player is not on this roster' });
+    if (result === 'forbidden') return res.status(403).json({ error: 'Forbidden' });
+    return res.status(204).end();
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
