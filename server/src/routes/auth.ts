@@ -1,10 +1,9 @@
 import { Router, Request, Response } from 'express';
-import bcrypt from 'bcryptjs';
-import { v4 as uuidv4 } from 'uuid';
 import passport from 'passport';
 import { pool } from '../db/pool';
 import { signToken } from '../utils/jwt';
-import { passwordProblem, verifyEmail } from '../db/users';
+import { verifyEmail } from '../db/users';
+import { AuthError, checkLogin, registerUser, resetPassword, startPasswordReset } from '../db/auth';
 import {
   sendVerificationEmail,
   sendPasswordResetEmail,
@@ -19,34 +18,13 @@ authRouter.post('/signup', async (req: Request, res: Response) => {
   if (!email || !password || !firstName || !lastName) {
     return res.status(400).json({ error: 'All fields required' });
   }
-  const problem = passwordProblem(password);
-  if (problem) return res.status(400).json({ error: problem });
-  const allowedRoles = ['coach', 'player'];
-  const userRole = allowedRoles.includes(role) ? role : 'player';
 
   try {
-    const existing = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
-    if (existing.rows.length > 0) {
-      return res.status(409).json({ error: 'Email already registered' });
-    }
+    const { user, verificationToken } = await registerUser({ email, password, firstName, lastName, role });
+    await sendVerificationEmail(user.email, verificationToken);
 
-    const passwordHash = await bcrypt.hash(password, 12);
-    const verificationToken = uuidv4();
-    const isApproved = userRole !== 'coach'; // coaches need admin approval
-
-    const result = await pool.query(
-      `INSERT INTO users (email, password_hash, first_name, last_name, role, is_approved, verification_token)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [email, passwordHash, firstName, lastName, userRole, isApproved, verificationToken]
-    );
-
-    await sendVerificationEmail(email, verificationToken);
-
-    if (userRole === 'coach') {
-      // Notify all admins
-      const admins = await pool.query(
-        `SELECT email FROM users WHERE role IN ('admin', 'super_admin')`
-      );
+    if (user.role === 'coach') {
+      const admins = await pool.query(`SELECT email FROM users WHERE role IN ('admin', 'super_admin')`);
       for (const admin of admins.rows) {
         await sendCoachApprovalNotification(admin.email, `${firstName} ${lastName}`);
       }
@@ -54,6 +32,7 @@ authRouter.post('/signup', async (req: Request, res: Response) => {
 
     return res.status(201).json({ message: 'Account created. Please verify your email.' });
   } catch (err) {
+    if (err instanceof AuthError) return res.status(err.status).json({ error: err.message });
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
   }
@@ -67,33 +46,20 @@ authRouter.post('/login', async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
-    const user = result.rows[0];
-    if (!user || !user.password_hash) {
-      return res.status(401).json({ error: 'Invalid credentials' });
+    const result = await checkLogin(String(email), String(password));
+    if (!result.ok) {
+      const failures = {
+        invalid: [401, 'Invalid credentials'],
+        unverified: [403, 'Please verify your email first'],
+        pending_approval: [403, 'Account pending admin approval'],
+      } as const;
+      const [status, error] = failures[result.reason];
+      return res.status(status).json({ error });
     }
-
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) return res.status(401).json({ error: 'Invalid credentials' });
-
-    if (!user.is_verified) {
-      return res.status(403).json({ error: 'Please verify your email first' });
-    }
-
-    if (user.role === 'coach' && !user.is_approved) {
-      return res.status(403).json({ error: 'Account pending admin approval' });
-    }
-
-    const token = signToken(user.id);
+    const { user } = result;
     return res.json({
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.first_name,
-        lastName: user.last_name,
-        role: user.role,
-      },
+      token: signToken(user.id),
+      user: { id: user.id, email: user.email, firstName: user.first_name, lastName: user.last_name, role: user.role },
     });
   } catch (err) {
     console.error(err);
@@ -123,19 +89,9 @@ authRouter.post('/forgot-password', async (req: Request, res: Response) => {
   if (!email) return res.status(400).json({ error: 'Email required' });
 
   try {
-    const result = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
-    if (result.rows.length === 0) {
-      // Don't reveal whether email exists
-      return res.json({ message: 'If that email exists, a reset link has been sent.' });
-    }
-
-    const token = uuidv4();
-    const expires = new Date(Date.now() + 3600 * 1000); // 1 hour
-    await pool.query(
-      'UPDATE users SET reset_token = $1, reset_token_expires = $2 WHERE email = $3',
-      [token, expires, email]
-    );
-    await sendPasswordResetEmail(email, token);
+    const token = await startPasswordReset(String(email));
+    if (token) await sendPasswordResetEmail(String(email), token);
+    // The same answer either way, so the form cannot be used to find out who has an account.
     return res.json({ message: 'If that email exists, a reset link has been sent.' });
   } catch (err) {
     console.error(err);
@@ -147,25 +103,14 @@ authRouter.post('/forgot-password', async (req: Request, res: Response) => {
 authRouter.post('/reset-password', async (req: Request, res: Response) => {
   const { token, password } = req.body;
   if (!token || !password) return res.status(400).json({ error: 'Token and password required' });
-  const problem = passwordProblem(password);
-  if (problem) return res.status(400).json({ error: problem });
 
   try {
-    const result = await pool.query(
-      'SELECT id FROM users WHERE reset_token = $1 AND reset_token_expires > NOW()',
-      [token]
-    );
-    if (result.rows.length === 0) {
+    if (!(await resetPassword(String(token), String(password)))) {
       return res.status(400).json({ error: 'Invalid or expired token' });
     }
-
-    const passwordHash = await bcrypt.hash(password, 12);
-    await pool.query(
-      'UPDATE users SET password_hash = $1, reset_token = NULL, reset_token_expires = NULL WHERE id = $2',
-      [passwordHash, result.rows[0].id]
-    );
     return res.json({ message: 'Password reset successfully' });
   } catch (err) {
+    if (err instanceof AuthError) return res.status(err.status).json({ error: err.message });
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
   }
