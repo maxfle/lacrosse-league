@@ -43,13 +43,16 @@ Also added: a coach or admin must approve before a player's email is shown.
 18. **Admin dashboard was missing screens.** Added Articles (publish), Leagues (add
     conferences; super admins also create leagues) and Promote Admin (super admin only).
 
+19. **Coaches had no way to get a team.** Coaches now request a team and an admin approves it
+    (creates the school, team and coach link together).
+20. **Articles can be edited, unpublished and deleted** by their author, admins and super
+    admins.
+
 ## Open: admin
 
-- Pending team approvals queue (spec): nothing in the schema tracks team approval yet, so
-  this needs a design decision first.
-- Articles cannot be edited or unpublished from the dashboard (the edit route exists).
 - The approve-coach route returns a server error for a malformed user ID.
 - Promote and league creation were covered by tests but not clicked as a super admin.
+- Coaches are not emailed when a team request is approved or rejected.
 
 ## Open: public pages
 

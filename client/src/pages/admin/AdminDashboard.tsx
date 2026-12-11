@@ -75,6 +75,62 @@ function PendingCoaches() {
   );
 }
 
+interface PendingTeam {
+  id: string; school_name: string; city: string | null; conference_name: string;
+  season_year: number; requester_name: string; requester_email: string;
+}
+
+function PendingTeams() {
+  const [teams, setTeams] = useState<PendingTeam[]>([]);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    api.get<PendingTeam[]>('/admin/team-requests').then((r) => setTeams(r.data)).catch(() => {});
+  }, []);
+
+  const decide = async (id: string, approved: boolean) => {
+    setMessage('');
+    setError('');
+    try {
+      await api.post(`/admin/team-requests/${id}`, { approved });
+      setTeams((prev) => prev.filter((t) => t.id !== id));
+      setMessage(approved ? 'Team approved.' : 'Team request rejected.');
+    } catch (err) {
+      setError(errorMessage(err, 'Could not update this request. Try again.'));
+    }
+  };
+
+  return (
+    <Box mt={4}>
+      <Typography variant="h6" gutterBottom>Pending Team Approvals</Typography>
+      {message && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setMessage('')}>{message}</Alert>}
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      {teams.length === 0
+        ? <Typography variant="body2" color="text.secondary">No pending teams.</Typography>
+        : (
+          <TableContainer component={Paper} variant="outlined">
+            <Table size="small">
+              <TableBody>
+                {teams.map((t) => (
+                  <TableRow key={t.id}>
+                    <TableCell>{t.school_name}{t.city ? `, ${t.city}` : ''}</TableCell>
+                    <TableCell>{t.conference_name}, {t.season_year}</TableCell>
+                    <TableCell>{t.requester_name} ({t.requester_email})</TableCell>
+                    <TableCell align="right">
+                      <Button size="small" variant="contained" color="success" startIcon={<CheckIcon />} onClick={() => decide(t.id, true)}>Approve team</Button>{' '}
+                      <Button size="small" variant="outlined" color="error" startIcon={<CloseIcon />} onClick={() => decide(t.id, false)}>Reject team</Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+    </Box>
+  );
+}
+
 function RecruitingPeriodManager() {
   const [period, setPeriod] = useState<RecruitingPeriod>({ period_type: 'no_contact', start_date: '', end_date: '' });
   const [saved, setSaved] = useState(false);
@@ -152,7 +208,7 @@ export default function AdminDashboard() {
         <Tab label="Leagues" />
         {isSuperAdmin && <Tab label="Promote Admin" />}
       </Tabs>
-      {tab === 0 && <PendingCoaches />}
+      {tab === 0 && <><PendingCoaches /><PendingTeams /></>}
       {tab === 1 && <RecruitingPeriodManager />}
       {tab === 2 && <ArticlesManager />}
       {tab === 3 && <LeaguesManager canCreateLeague={isSuperAdmin} />}

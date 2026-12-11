@@ -11,6 +11,7 @@ import AddIcon from '@mui/icons-material/Add';
 import api from '../../api/axios';
 import { errorMessage } from '../../api/errorMessage';
 import { useAuthStore } from '../../store/authStore';
+import TeamRequests from './TeamRequests';
 
 interface Team {
   id: string;
@@ -341,8 +342,9 @@ export default function CoachDashboard() {
       </Typography>
 
       {teams?.length === 0 && !rosterMsg && (
-        <Alert severity="info">You are not assigned to a team yet. Contact a league admin.</Alert>
+        <Alert severity="info" sx={{ mb: 3 }}>You are not assigned to a team yet. Request one below.</Alert>
       )}
+      {teams?.length === 0 && <TeamRequests />}
       {teams && teams.length > 1 && (
         <FormControl size="small" sx={{ minWidth: 280, mb: 2 }}>
           <InputLabel>Team</InputLabel>

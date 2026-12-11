@@ -117,3 +117,26 @@ describe('admin tools', () => {
     expect(screen.getByRole('tab', { name: /promote/i })).toBeTruthy();
   });
 });
+
+describe('pending team approvals', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('approves a requested team', async () => {
+    vi.mocked(api.get).mockImplementation(async (url) => ({
+      data: url === '/admin/team-requests'
+        ? [{ id: 'r1', school_name: 'Mesa High', city: 'Mesa', conference_name: 'Upper Conference', season_year: 2027, requester_name: 'Casey Coach', requester_email: 'c@x.com' }]
+        : [],
+    }));
+    vi.mocked(api.post).mockResolvedValue({ data: { status: 'approved' } });
+    render(<AdminDashboard />);
+
+    expect(await screen.findByText(/Mesa High/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /approve team/i }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/admin/team-requests/r1', { approved: true }));
+    expect(await screen.findByText(/Team approved/)).toBeTruthy();
+  });
+});
