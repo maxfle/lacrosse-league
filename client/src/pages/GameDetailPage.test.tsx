@@ -11,10 +11,10 @@ const game = {
   home_team_id: 'h', away_team_id: 'a', home_team_name: 'Brophy Prep', away_team_name: 'Arcadia',
 };
 
-const open = () => {
+const open = (periods = [{ period_number: 1, home_score: 7, away_score: 3 }, { period_number: 2, home_score: 5, away_score: 4 }]) => {
   vi.mocked(api.get).mockResolvedValue({
     data: {
-      game, periods: [{ period_number: 1, home_score: 7, away_score: 3 }, { period_number: 2, home_score: 5, away_score: 4 }],
+      game, periods,
       playerStats: [], scoringEvents: [], headToHead: [],
     },
   });
@@ -40,5 +40,11 @@ describe('GameDetailPage', () => {
   it('explains empty box scores instead of showing empty tables', async () => {
     open();
     expect((await screen.findAllByText(/no player stats recorded/i))).toHaveLength(2);
+  });
+
+  it('does not invent quarters when only the final score is known', async () => {
+    open([{ period_number: 1, home_score: 12, away_score: 7 }]);
+    expect(await screen.findByTestId('final-score')).toBeTruthy();
+    expect(screen.queryByText('Q1')).toBeNull();
   });
 });

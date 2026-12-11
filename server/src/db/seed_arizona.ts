@@ -125,12 +125,6 @@ async function seedArizona() {
     const isConferenceGame = (home: string, away: string) =>
       conferenceOf.get(home) === conferenceOf.get(away);
 
-    const splitScore = (total: number, periods: number) => {
-      const q = new Array(periods).fill(0);
-      for (let s = 0; s < total; s++) q[Math.floor(Math.random() * periods)]++;
-      return q;
-    };
-
     // Seed real completed games
     for (const g of REAL_GAMES) {
       const homeId = teamMap.get(g.homeTeam);
@@ -138,7 +132,6 @@ async function seedArizona() {
       if (!homeId || !awayId) { console.warn(`Skipping: ${g.homeTeam} vs ${g.awayTeam}`); continue; }
 
       const gameDate = new Date(g.date + 'T19:00:00');
-      const periods = g.ot ? 5 : 4;
 
       const gameId = (await client.query(
         `INSERT INTO games (home_team_id, away_team_id, game_date, game_type, is_conference, is_in_state, status)
@@ -146,18 +139,18 @@ async function seedArizona() {
         [homeId, awayId, gameDate, isConferenceGame(g.homeTeam, g.awayTeam)]
       )).rows[0].id;
 
-      const homeQ = splitScore(g.homeScore, periods);
-      const awayQ = splitScore(g.awayScore, periods);
-      for (let p = 0; p < periods; p++) {
-        await client.query(
-          `INSERT INTO game_periods (game_id, period_number, home_score, away_score) VALUES ($1,$2,$3,$4)`,
-          [gameId, p + 1, homeQ[p], awayQ[p]]
-        );
-      }
+      // Only the final score is public record, so it is stored as a single period. Quarter
+      // scores are not invented.
+      await client.query(
+        `INSERT INTO game_periods (game_id, period_number, home_score, away_score) VALUES ($1, 1, $2, $3)`,
+        [gameId, g.homeScore, g.awayScore]
+      );
     }
 
-    // Seed upcoming games
-    for (const g of UPCOMING_GAMES) {
+    // Upcoming games are made-up demo fixtures, so they are only added when asked for:
+    // SEED_DEMO_GAMES=1
+    const demoGames = process.env.SEED_DEMO_GAMES === '1' ? UPCOMING_GAMES : [];
+    for (const g of demoGames) {
       const homeId = teamMap.get(g.homeTeam);
       const awayId = teamMap.get(g.awayTeam);
       if (!homeId || !awayId) continue;
@@ -169,7 +162,7 @@ async function seedArizona() {
     }
 
     await client.query('COMMIT');
-    console.log(`Seeded: ${REAL_GAMES.length} real completed games, ${UPCOMING_GAMES.length} upcoming games, ${teamMap.size} teams.`);
+    console.log(`Seeded: ${REAL_GAMES.length} real completed games, ${demoGames.length} demo upcoming games, ${teamMap.size} teams.`);
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('Seed failed:', err);

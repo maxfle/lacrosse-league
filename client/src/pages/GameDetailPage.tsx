@@ -41,6 +41,8 @@ export default function GameDetailPage() {
   const { game, periods, playerStats, scoringEvents, headToHead } = data;
   const homeTotal = periods.reduce((s: number, p: Period) => s + p.home_score, 0);
   const awayTotal = periods.reduce((s: number, p: Period) => s + p.away_score, 0);
+  // A single period row means only the final score is known, so there is no quarter breakdown to show.
+  const byPeriod = periods.length > 1;
   const homeStats = playerStats.filter((s: PlayerStat) => s.team_id === game.home_team_id);
   const awayStats = playerStats.filter((s: PlayerStat) => s.team_id === game.away_team_id);
 
@@ -119,19 +121,19 @@ export default function GameDetailPage() {
               <TableHead>
                 <TableRow>
                   <TableCell>Team</TableCell>
-                  {periods.map((p: Period) => <TableCell key={p.period_number} align="center">{PERIOD_LABEL(p.period_number)}</TableCell>)}
+                  {byPeriod && periods.map((p: Period) => <TableCell key={p.period_number} align="center">{PERIOD_LABEL(p.period_number)}</TableCell>)}
                   <TableCell align="center" sx={{ fontWeight: 700 }}>F</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 <TableRow>
                   <TableCell><RouterLink to={`/teams/${game.home_team_id}`} style={{ textDecoration: 'none', fontWeight: 600 }}>{game.home_team_name}</RouterLink></TableCell>
-                  {periods.map((p: Period) => <TableCell key={p.period_number} align="center">{p.home_score}</TableCell>)}
+                  {byPeriod && periods.map((p: Period) => <TableCell key={p.period_number} align="center">{p.home_score}</TableCell>)}
                   <TableCell align="center" sx={{ fontWeight: 700, fontSize: '1.1rem' }}>{homeTotal}</TableCell>
                 </TableRow>
                 <TableRow>
                   <TableCell><RouterLink to={`/teams/${game.away_team_id}`} style={{ textDecoration: 'none', fontWeight: 600 }}>{game.away_team_name}</RouterLink></TableCell>
-                  {periods.map((p: Period) => <TableCell key={p.period_number} align="center">{p.away_score}</TableCell>)}
+                  {byPeriod && periods.map((p: Period) => <TableCell key={p.period_number} align="center">{p.away_score}</TableCell>)}
                   <TableCell align="center" sx={{ fontWeight: 700, fontSize: '1.1rem' }}>{awayTotal}</TableCell>
                 </TableRow>
               </TableBody>
