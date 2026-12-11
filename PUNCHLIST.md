@@ -48,38 +48,39 @@ Also added: a coach or admin must approve before a player's email is shown.
 20. **Articles can be edited, unpublished and deleted** by their author, admins and super
     admins.
 
-## Open: admin
+21. **Google sign-in attached to unverified accounts**, so whoever registered an email first kept a
+    working password. Google now takes over such an account and wipes the password. The server
+    also enforces the 8-character password minimum, and approving a coach with a malformed ID
+    no longer crashes.
+22. **laxnumbers proxy** pasted request values into the upstream URL. They are validated now.
+    AZ Rankings showed "No data" because laxnumbers.com serves a bot-check page to this
+    server; the proxy now returns 502 and the page says rankings are unavailable.
+23. **Player page**: the school chip linked a program ID to a team page (now the current team),
+    and the Recruitment Profile button showed to everyone (now only for a public profile, the
+    player or their coach).
+24. **Home tickers** now use Upper (default) / Lower / JV with 7-day windows, as in the spec.
+25. **Team page** has a standings sidebar, a Stat Leaders empty message, and a History tab
+    listing each season with its record.
+26. **Game page** shows the final score as a headline, explains empty box scores, and hides the
+    quarter columns when only a final score is known.
+27. **Seed data** no longer invents quarter scores; upcoming demo games need SEED_DEMO_GAMES=1.
+    Re-run the Arizona seed to refresh an existing local database.
+28. **Coaches can edit and remove players** and **reopen a finished game's saved stats** to
+    correct them (before, the grid started from zeros and would have wiped coach-only stats).
+    The grid also has a Goals Allowed column.
 
-- The approve-coach route returns a server error for a malformed user ID.
-- Promote and league creation were covered by tests but not clicked as a super admin.
+## Open
+
+- **Scoring events** (who scored, who assisted, which quarter) cannot be entered; the game
+  page's Scoring Summary stays empty. Needs a per-goal entry screen.
+- **Final score ownership:** either coach in a game can set the score. Needs a rule, for
+  example the home team's coach reports the score and the visitor enters only their own
+  players' stats.
+- A public recruitment profile is only visible to logged-in users. Decide whether college
+  coaches should be able to see it without an account.
 - Coaches are not emailed when a team request is approved or rejected.
-
-## Open: public pages
-
-- Player page: the school chip links to a program ID instead of a team, so it fails.
-- Player page: the Recruitment Profile button shows to everyone; the spec says only when
-  the coach has enabled it.
-- A profile made public is only visible to logged-in users.
-- Home tickers filter by Varsity/JV; spec says Upper (default)/Lower/JV.
-- Ticker windows are 21 days back and 30 ahead; spec says 7 and 7. Recent Results is
-  empty in the off-season either way.
-- AZ Rankings shows "No data" (the laxnumbers proxy returns `[]`; cause not checked).
-- Team page: Stat Leaders box is empty with no message, no standings sidebar, and the
-  History tab is a placeholder.
-- Game page: left half of the score header is blank; box score tables are empty (no stats
-  seeded yet).
-
-## Open: other
-
-- Google sign-in attaches to an existing unverified account with the same email, so
-  whoever registered it first keeps a working password. Review before deploying.
-- The server does not enforce a minimum password length.
-- Coaches cannot edit a completed game's stats, edit a single player, or remove a player
-  from the roster in the dashboard.
-- The stat grid does not enter scoring events or goals allowed.
-- Either coach in a game can set the final score; there is no confirmation by the other.
-- Seed data invents quarter-by-quarter scores and upcoming games; only final scores of
-  completed games are real.
+- Promote and league creation were covered by tests but not clicked as a super admin.
+- The seeded super admin password still needs to come from an env var before deploy.
 
 ## Not yet checked
 

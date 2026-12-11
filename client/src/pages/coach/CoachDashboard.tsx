@@ -12,6 +12,7 @@ import api from '../../api/axios';
 import { errorMessage } from '../../api/errorMessage';
 import { useAuthStore } from '../../store/authStore';
 import TeamRequests from './TeamRequests';
+import PlayerEditDialog from './PlayerEditDialog';
 
 interface Team {
   id: string;
@@ -46,17 +47,24 @@ interface ScheduledGame {
 type Message = { severity: 'success' | 'error'; text: string } | null;
 
 // Stat columns for the entry grid
-const PUBLIC_STATS = ['goals','assists','shots_on_cage','shots_off_cage','ground_balls','caused_turnovers','saves','man_up_goals','man_down_goals','clears_attempted','clears_successful','faceoffs_won','faceoffs_lost','faceoffs_attempted'];
+const PUBLIC_STATS = ['goals','assists','shots_on_cage','shots_off_cage','ground_balls','caused_turnovers','saves','goals_allowed','man_up_goals','man_down_goals','clears_attempted','clears_successful','faceoffs_won','faceoffs_lost','faceoffs_attempted'];
 const PRIVATE_STATS = ['unforced_turnovers'];
 const ALL_STATS = [...PUBLIC_STATS, ...PRIVATE_STATS];
 
 const STAT_LABELS: Record<string, string> = {
   goals: 'G', assists: 'A', shots_on_cage: 'SOG', shots_off_cage: 'SMiss',
-  ground_balls: 'GB', caused_turnovers: 'CT', saves: 'Sv', man_up_goals: 'MU',
+  ground_balls: 'GB', caused_turnovers: 'CT', saves: 'Sv', goals_allowed: 'GA', man_up_goals: 'MU',
   man_down_goals: 'MD', clears_attempted: 'ClA', clears_successful: 'ClS',
   faceoffs_won: 'FOW', faceoffs_lost: 'FOL', faceoffs_attempted: 'FOA',
   unforced_turnovers: 'UFT*',
 };
+
+const STAT_NAMES: Record<string, string> = { goals: 'Goals', goals_allowed: 'Goals allowed', assists: 'Assists', saves: 'Saves' };
+
+interface SavedTeamStats {
+  periods: { period_number: number; home_score: number; away_score: number }[];
+  players: ({ player_id: string } & Record<string, number>)[];
+}
 
 function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }) {
   const [roster, setRoster] = useState<ManagedPlayer[]>([]);
@@ -72,15 +80,21 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api.get<ManagedPlayer[]>(`/teams/${teamId}/managed-roster`).then((r) => {
+    // A finished game opens with what was already saved, so editing never starts from zeros.
+    const saved = game.status === 'completed'
+      ? api.get<SavedTeamStats>(`/games/${game.id}/team-stats/${teamId}`).then((r) => r.data).catch(() => null)
+      : Promise.resolve(null);
+    Promise.all([api.get<ManagedPlayer[]>(`/teams/${teamId}/managed-roster`), saved]).then(([r, existing]) => {
       setRoster(r.data);
       const initial: typeof rows = {};
       r.data.forEach((p) => {
-        initial[p.id] = Object.fromEntries(ALL_STATS.map((s) => [s, 0]));
+        const line = existing?.players.find((x) => x.player_id === p.id);
+        initial[p.id] = Object.fromEntries(ALL_STATS.map((s) => [s, Number(line?.[s]) || 0]));
       });
       setRows(initial);
+      if (existing?.periods.length) setPeriods(existing.periods);
     });
-  }, [teamId]);
+  }, [teamId, game.id, game.status]);
 
   const updateCell = (playerId: string, stat: string, val: string) => {
     setRows((prev) => ({ ...prev, [playerId]: { ...prev[playerId], [stat]: Number(val) || 0 } }));
@@ -167,7 +181,7 @@ function StatEntryGrid({ teamId, game }: { teamId: string; game: ScheduledGame }
                       size="small"
                       value={rows[p.id]?.[stat] ?? 0}
                       onChange={(e) => updateCell(p.id, stat, e.target.value)}
-                      inputProps={{ min: 0, style: { textAlign: 'center', padding: '4px 2px', width: 36 } }}
+                      inputProps={{ min: 0, 'aria-label': `${STAT_NAMES[stat] ?? STAT_LABELS[stat]} for ${p.first_name} ${p.last_name}`, style: { textAlign: 'center', padding: '4px 2px', width: 36 } }}
                       sx={{ '& fieldset': { border: 'none' }, bgcolor: PRIVATE_STATS.includes(stat) ? '#fff8e1' : 'transparent' }}
                     />
                   </TableCell>
@@ -203,6 +217,7 @@ export default function CoachDashboard() {
   const [rosterMsg, setRosterMsg] = useState<Message>(null);
   const [gameMsg, setGameMsg] = useState<Message>(null);
   const [newGame, setNewGame] = useState(EMPTY_GAME);
+  const [editing, setEditing] = useState<ManagedPlayer | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const user = useAuthStore((s) => s.user);
 
@@ -241,6 +256,17 @@ export default function CoachDashboard() {
     loadRoster(selectedTeam);
     loadSchedule(selectedTeam);
   }, [selectedTeam, loadRoster, loadSchedule]);
+
+  const removePlayer = async (p: ManagedPlayer) => {
+    if (!window.confirm(`Remove ${p.first_name} ${p.last_name} from this roster? Their past stats are kept.`)) return;
+    try {
+      await api.delete(`/teams/${selectedTeam}/roster/${p.id}`);
+      setRosterMsg({ severity: 'success', text: `${p.first_name} ${p.last_name} was removed from the roster.` });
+      await loadRoster(selectedTeam);
+    } catch (err) {
+      setRosterMsg({ severity: 'error', text: errorMessage(err, 'Could not remove the player') });
+    }
+  };
 
   const handleCsvUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const input = e.target;
@@ -390,7 +416,7 @@ export default function CoachDashboard() {
           {roster.length > 0 && (
             <TableContainer component={Paper} variant="outlined">
               <Table size="small">
-                {headerRow(['#', 'Name', 'Position', 'Grad Year', 'Email', 'Share email publicly'])}
+                {headerRow(['#', 'Name', 'Position', 'Grad Year', 'Email', 'Share email publicly', ''])}
                 <TableBody>
                   {roster.map((p) => (
                     <TableRow key={p.id}>
@@ -405,6 +431,10 @@ export default function CoachDashboard() {
                           onChange={(e) => setApproval(p.id, e.target.checked)} />
                         {p.email_requested && !p.email_approved && <Chip label="Requested" size="small" color="warning" />}
                       </TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+                        <Button size="small" aria-label={`Edit ${p.first_name} ${p.last_name}`} onClick={() => setEditing(p)}>Edit</Button>
+                        <Button size="small" color="error" aria-label={`Remove ${p.first_name} ${p.last_name}`} onClick={() => removePlayer(p)}>Remove</Button>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -412,6 +442,14 @@ export default function CoachDashboard() {
             </TableContainer>
           )}
         </Box>
+      )}
+
+      {editing && (
+        <PlayerEditDialog
+          player={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); loadRoster(selectedTeam); }}
+        />
       )}
 
       {/* Schedule tab */}
@@ -489,9 +527,9 @@ export default function CoachDashboard() {
                           color={g.status === 'completed' ? 'success' : g.status === 'scheduled' ? 'primary' : 'default'} />
                       </TableCell>
                       <TableCell>
-                        {g.status === 'scheduled' && (
+                        {g.status !== 'cancelled' && (
                           <Button size="small" variant="outlined" onClick={() => { setSelectedGame(g); setTab(2); }}>
-                            Enter Stats
+                            {g.status === 'completed' ? 'Edit Stats' : 'Enter Stats'}
                           </Button>
                         )}
                       </TableCell>
