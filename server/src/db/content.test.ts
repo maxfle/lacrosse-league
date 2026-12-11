@@ -40,11 +40,11 @@ describe('articles', () => {
 
   it('can remove an image when editing, and returns null for a missing article', async () => {
     const a = await createArticle(adminId, { title: 'T', body: 'B', imageUrl: 'https://example.com/a.jpg' });
-    const edited = await updateArticle(a.id, { imageUrl: '' });
-    expect(edited?.image_url).toBeNull();
-    expect(edited?.title).toBe('T');
-    expect(await updateArticle(randomUUID(), { title: 'x' })).toBeNull();
-    expect(await updateArticle('not-a-uuid', { title: 'x' })).toBeNull();
+    const admin = { id: adminId, role: 'admin' as const };
+    const edited = await updateArticle(admin, a.id, { imageUrl: '' });
+    expect(edited).toMatchObject({ image_url: null, title: 'T' });
+    expect(await updateArticle(admin, randomUUID(), { title: 'x' })).toBe('not_found');
+    expect(await updateArticle(admin, 'not-a-uuid', { title: 'x' })).toBe('not_found');
   });
 });
 

@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { AdminError } from '../db/admin';
-import { createArticle, updateArticle } from '../db/articles';
+import { createArticle, deleteArticle, listManageableArticles, setArticlePublished, updateArticle } from '../db/articles';
 
 export const articleRouter = Router();
 
@@ -19,6 +19,16 @@ articleRouter.get('/', async (_req: Request, res: Response) => {
        LIMIT 10`
     );
     return res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// GET /api/articles/manage/list — every article the caller may edit, drafts included
+articleRouter.get('/manage/list', requireAuth, requireRole('admin', 'super_admin', 'coach'), async (req: Request, res: Response) => {
+  try {
+    return res.json(await listManageableArticles(req.user!));
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
@@ -55,15 +65,42 @@ articleRouter.post('/', requireAuth, requireRole('admin', 'super_admin'), async 
   }
 });
 
-// PATCH /api/articles/:articleId — admin edits article
-articleRouter.patch('/:articleId', requireAuth, requireRole('admin', 'super_admin'), async (req: Request, res: Response) => {
+const DENIED = { not_found: [404, 'Article not found'], forbidden: [403, 'Forbidden'] } as const;
+
+// PATCH /api/articles/:articleId — the author, an admin or a super admin edits
+articleRouter.patch('/:articleId', requireAuth, async (req: Request, res: Response) => {
   const { title, body, imageUrl } = req.body;
   try {
-    const article = await updateArticle(req.params.articleId, { title, body, imageUrl });
-    if (!article) return res.status(404).json({ error: 'Article not found' });
+    const article = await updateArticle(req.user!, req.params.articleId, { title, body, imageUrl });
+    if (typeof article === 'string') return res.status(DENIED[article][0]).json({ error: DENIED[article][1] });
     return res.json(article);
   } catch (err) {
     if (err instanceof AdminError) return res.status(400).json({ error: err.message });
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// POST /api/articles/:articleId/published — { published: boolean } unpublishes or republishes
+articleRouter.post('/:articleId/published', requireAuth, async (req: Request, res: Response) => {
+  if (typeof req.body.published !== 'boolean') return res.status(400).json({ error: 'published (true or false) required' });
+  try {
+    const article = await setArticlePublished(req.user!, req.params.articleId, req.body.published);
+    if (typeof article === 'string') return res.status(DENIED[article][0]).json({ error: DENIED[article][1] });
+    return res.json(article);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// DELETE /api/articles/:articleId
+articleRouter.delete('/:articleId', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const result = await deleteArticle(req.user!, req.params.articleId);
+    if (result !== 'deleted') return res.status(DENIED[result][0]).json({ error: DENIED[result][1] });
+    return res.status(204).end();
+  } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
   }
