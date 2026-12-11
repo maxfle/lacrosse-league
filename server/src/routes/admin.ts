@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { sendCoachApprovalResult } from '../utils/email';
-import { AdminError, promoteToAdmin, saveRecruitingPeriod } from '../db/admin';
+import { AdminError, promoteToAdmin, saveRecruitingPeriod, searchUsers } from '../db/admin';
 
 export const adminRouter = Router();
 
@@ -67,6 +67,16 @@ adminRouter.post('/recruiting-period', async (req: Request, res: Response) => {
     return res.json(await saveRecruitingPeriod(req.user!.id, { periodType, startDate, endDate, sport }));
   } catch (err) {
     if (err instanceof AdminError) return res.status(400).json({ error: err.message });
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// GET /api/admin/users?q= — super_admin looks up people to promote
+adminRouter.get('/users', requireRole('super_admin'), async (req: Request, res: Response) => {
+  try {
+    return res.json(await searchUsers(String(req.query.q ?? '')));
+  } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
   }

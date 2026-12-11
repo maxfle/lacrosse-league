@@ -1,6 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { AdminError } from '../db/admin';
+import { addConference, createLeague } from '../db/leagues';
 
 export const leagueRouter = Router();
 
@@ -28,12 +30,9 @@ leagueRouter.post('/', requireAuth, requireRole('super_admin'), async (req: Requ
   const { name, sport, state } = req.body;
   if (!name || !sport || !state) return res.status(400).json({ error: 'name, sport, state required' });
   try {
-    const result = await pool.query(
-      'INSERT INTO leagues (name, sport, state) VALUES ($1, $2, $3) RETURNING *',
-      [name, sport, state]
-    );
-    return res.status(201).json(result.rows[0]);
+    return res.status(201).json(await createLeague({ name, sport, state }));
   } catch (err) {
+    if (err instanceof AdminError) return res.status(400).json({ error: err.message });
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
   }
@@ -41,16 +40,14 @@ leagueRouter.post('/', requireAuth, requireRole('super_admin'), async (req: Requ
 
 // POST /api/leagues/:leagueId/conferences
 leagueRouter.post('/:leagueId/conferences', requireAuth, requireRole('super_admin', 'admin'), async (req: Request, res: Response) => {
-  const { leagueId } = req.params;
   const { name, level, displayOrder } = req.body;
   if (!name || !level) return res.status(400).json({ error: 'name and level required' });
   try {
-    const result = await pool.query(
-      'INSERT INTO conferences (league_id, name, level, display_order) VALUES ($1, $2, $3, $4) RETURNING *',
-      [leagueId, name, level, displayOrder || 0]
-    );
-    return res.status(201).json(result.rows[0]);
+    const conference = await addConference(req.params.leagueId, { name, level, displayOrder });
+    if (!conference) return res.status(404).json({ error: 'League not found' });
+    return res.status(201).json(conference);
   } catch (err) {
+    if (err instanceof AdminError) return res.status(400).json({ error: err.message });
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
   }

@@ -3,7 +3,7 @@ import { pool } from './pool';
 export class AdminError extends Error {}
 
 const PERIOD_TYPES = ['dead', 'no_contact', 'contact', 'evaluation'] as const;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface RecruitingPeriodInput {
@@ -55,4 +55,30 @@ export async function promoteToAdmin(userId: string) {
     [userId]
   );
   return result.rows[0] as { id: string; email: string; first_name: string; last_name: string; role: string };
+}
+
+export function webAddress(value: string | undefined, what: string): string | null {
+  const trimmed = (value ?? '').trim();
+  if (!trimmed) return null;
+  let url: URL;
+  try { url = new URL(trimmed); } catch { throw new AdminError(`${what} must be a full web address`); }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new AdminError(`${what} must start with https://`);
+  return trimmed;
+}
+
+export interface FoundUser { id: string; email: string; first_name: string; last_name: string; role: string }
+
+/** Users who could be promoted: matches name or email, never admins or super admins. */
+export async function searchUsers(query: string): Promise<FoundUser[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+  const result = await pool.query<FoundUser>(
+    `SELECT id, email, first_name, last_name, role FROM users
+     WHERE role NOT IN ('admin', 'super_admin')
+       AND (email ILIKE $1 OR (first_name || ' ' || last_name) ILIKE $1)
+     ORDER BY last_name, first_name LIMIT 20`,
+    [like]
+  );
+  return result.rows;
 }
