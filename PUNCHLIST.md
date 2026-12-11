@@ -79,11 +79,18 @@ Also added: a coach or admin must approve before a player's email is shown.
 32. **Final score**: either coach can report it and either can correct it afterward from Edit
     Stats. This is the intended rule, so nothing changes.
 
+33. **AZ Rankings widget and the laxnumbers proxy were removed** (laxnumbers.com blocks our server).
+    Team pages link to that season's Arizona ratings on LaxNumbers instead.
+34. **Stat entry** also has shots, shots on goal and (goalies only) goals allowed.
+
 ## Open
 
-- **AZ Rankings** still shows "unavailable": laxnumbers.com puts a bot-check page in front of
-  its data endpoint, whatever the season. Check their terms or ask for access before launch,
-  or drop the widget. (Off-season data would simply be empty; that is a separate case.)
+- Team pages link to the season's Arizona ratings page, not the team's own LaxNumbers page:
+  their team URLs need an ID per team that we do not have. If you can supply the IDs (or the
+  URL pattern), the link can go straight to each team.
+- Route wiring (which role each URL requires) is not tested end to end. The rules themselves
+  are tested in db/*.test.ts. Supertest would cover it, but needs the app.ts/server.ts split.
+
 - The seeded super admin password still needs to come from an env var before deploy.
 - The game page's Scoring Summary only appears when scoring events exist; nothing enters them
   now, so it stays hidden. Remove it or leave it for later.
