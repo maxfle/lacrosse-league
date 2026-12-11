@@ -5,7 +5,8 @@ import { getTeamRoster } from '../db/players';
 import { canManageTeam, getAllTeams, getManageableTeams } from '../db/permissions';
 import { getManagedRoster } from '../db/roster';
 
-import { AdminError } from '../db/admin';
+import { AdminError, UUID } from '../db/admin';
+import { getTeamHistory } from '../db/teamHistory';
 import { listMyTeamRequests, requestTeam } from '../db/teamRequests';
 
 export const teamRouter = Router();
@@ -82,6 +83,16 @@ teamRouter.get('/:teamId', async (req: Request, res: Response) => {
     );
     if (result.rows.length === 0) return res.status(404).json({ error: 'Team not found' });
     return res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// GET /api/teams/:teamId/history — every season of this school with its record
+teamRouter.get('/:teamId/history', async (req: Request, res: Response) => {
+  try {
+    return res.json(UUID.test(req.params.teamId) ? await getTeamHistory(req.params.teamId) : []);
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });

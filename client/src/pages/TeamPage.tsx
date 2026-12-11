@@ -16,6 +16,12 @@ function TabPanel({ children, value, index }: TabPanelProps) {
   return value === index ? <Box sx={{ pt: 3 }}>{children}</Box> : null;
 }
 
+interface StandingRow { team_id: string; school_name: string; conf_wins: number; conf_losses: number }
+interface Season {
+  team_id: string; season_year: number; conference_name: string;
+  conf_wins: number; conf_losses: number; overall_wins: number; overall_losses: number;
+}
+
 export default function TeamPage() {
   const { teamId } = useParams();
   const [tab, setTab] = useState(0);
@@ -24,6 +30,8 @@ export default function TeamPage() {
   const [roster, setRoster] = useState<any[]>([]);
   const [stats, setStats] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [standings, setStandings] = useState<StandingRow[]>([]);
+  const [history, setHistory] = useState<Season[]>([]);
 
   useEffect(() => {
     Promise.all([
@@ -36,13 +44,17 @@ export default function TeamPage() {
       setSchedule(schedRes.data);
       setRoster(rosterRes.data);
       setStats(statsRes.data);
+      const { conference_id, season_year } = teamRes.data;
+      api.get<StandingRow[]>(`/standings?conferenceId=${conference_id}&season=${season_year}`)
+        .then((r) => setStandings(r.data)).catch(() => setStandings([]));
+      api.get<Season[]>(`/teams/${teamId}/history`).then((r) => setHistory(r.data)).catch(() => setHistory([]));
     }).finally(() => setLoading(false));
   }, [teamId]);
 
   if (loading) return <Container sx={{ py: 4 }}><Skeleton variant="rectangular" height={400} /></Container>;
   if (!team) return <Container sx={{ py: 4 }}><Typography>Team not found.</Typography></Container>;
 
-  const statLeaders = [...stats].sort((a, b) => b.goals - a.goals).slice(0, 5);
+  const statLeaders = [...stats].filter((p) => Number(p.goals) + Number(p.assists) > 0).sort((a, b) => b.goals - a.goals).slice(0, 5);
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -198,9 +210,27 @@ export default function TeamPage() {
 
           {/* History Tab */}
           <TabPanel value={tab} index={3}>
-            <Typography variant="body2" color="text.secondary">
-              Historical season data will appear here as seasons are completed.
-            </Typography>
+            <TableContainer component={Paper} variant="outlined">
+              <Table size="small">
+                <TableHead>
+                  <TableRow sx={{ bgcolor: 'primary.dark' }}>
+                    {['Season', 'Conference', 'Overall', 'Conference record'].map((h) => (
+                      <TableCell key={h} sx={{ color: 'white', fontWeight: 700 }}>{h}</TableCell>
+                    ))}
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {history.map((h) => (
+                    <TableRow key={h.team_id} hover selected={h.team_id === teamId}>
+                      <TableCell><RouterLink to={`/teams/${h.team_id}`}>{h.season_year}</RouterLink></TableCell>
+                      <TableCell>{h.conference_name}</TableCell>
+                      <TableCell>{h.overall_wins}-{h.overall_losses}</TableCell>
+                      <TableCell>{h.conf_wins}-{h.conf_losses}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           </TabPanel>
         </Grid>
 
@@ -209,6 +239,7 @@ export default function TeamPage() {
           <Card variant="outlined" sx={{ mb: 2 }}>
             <CardContent>
               <Typography variant="h6" gutterBottom>Stat Leaders</Typography>
+              {statLeaders.length === 0 && <Typography variant="body2" color="text.secondary">No stats recorded yet.</Typography>}
               {statLeaders.map((p, i) => (
                 <Box key={p.id} sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5 }}>
                   <Typography variant="body2">
@@ -219,6 +250,25 @@ export default function TeamPage() {
                   <Typography variant="body2" fontWeight={700}>
                     {p.goals}G {p.assists}A
                   </Typography>
+                </Box>
+              ))}
+            </CardContent>
+          </Card>
+          <Card variant="outlined">
+            <CardContent>
+              <Typography variant="h6" gutterBottom>{team.conference_name} Standings</Typography>
+              {standings.length === 0 && <Typography variant="body2" color="text.secondary">No standings yet.</Typography>}
+              {standings.map((r, i) => (
+                <Box
+                  key={r.team_id}
+                  data-testid={`standings-${r.team_id}`}
+                  aria-current={r.team_id === teamId ? 'true' : undefined}
+                  sx={{ display: 'flex', justifyContent: 'space-between', py: 0.5, fontWeight: r.team_id === teamId ? 700 : 400 }}
+                >
+                  <Typography variant="body2" fontWeight="inherit">
+                    {i + 1}. <RouterLink to={`/teams/${r.team_id}`} style={{ textDecoration: 'none', color: 'inherit' }}>{r.school_name}</RouterLink>
+                  </Typography>
+                  <Typography variant="body2" fontWeight="inherit">{r.conf_wins}-{r.conf_losses}</Typography>
                 </Box>
               ))}
             </CardContent>
