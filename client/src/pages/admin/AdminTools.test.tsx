@@ -8,7 +8,7 @@ import AdminDashboard from './AdminDashboard';
 import { useAuthStore } from '../../store/authStore';
 
 vi.mock('../../api/axios', () => ({
-  default: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
+  default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }));
 
 const type = (label: RegExp | string, value: string) =>
@@ -34,6 +34,47 @@ describe('admin tools', () => {
       expect(api.post).toHaveBeenCalledWith('/articles', expect.objectContaining({ title: 'Opening day', body: 'The season starts Friday.' }))
     );
     expect(await screen.findByText('Published.')).toBeTruthy();
+  });
+
+  describe('existing articles', () => {
+    const article = { id: 'a1', title: 'Opening day', body: 'Text', image_url: null, status: 'published', published_at: '2026-03-01', author_name: 'Pat Admin' };
+
+    it('unpublishes an article', async () => {
+      vi.mocked(api.get).mockResolvedValue({ data: [article] });
+      vi.mocked(api.post).mockResolvedValue({ data: { ...article, status: 'draft' } });
+      render(<ArticlesManager />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /unpublish/i }));
+
+      await waitFor(() => expect(api.post).toHaveBeenCalledWith('/articles/a1/published', { published: false }));
+      expect(await screen.findByText('Unpublished')).toBeTruthy();
+    });
+
+    it('edits an article and saves the change', async () => {
+      vi.mocked(api.get).mockResolvedValue({ data: [article] });
+      vi.mocked(api.patch).mockResolvedValue({ data: { ...article, title: 'New title' } });
+      render(<ArticlesManager />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /^edit$/i }));
+      type('Title', 'New title');
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+      await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/articles/a1', expect.objectContaining({ title: 'New title' })));
+    });
+
+    it('deletes an article only after confirming', async () => {
+      vi.mocked(api.get).mockResolvedValue({ data: [article] });
+      vi.mocked(api.delete).mockResolvedValue({ data: {} });
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+      render(<ArticlesManager />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /delete/i }));
+      expect(api.delete).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: /delete/i }));
+
+      await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/articles/a1'));
+      confirm.mockRestore();
+    });
   });
 
   it('searches for a user and promotes them', async () => {
