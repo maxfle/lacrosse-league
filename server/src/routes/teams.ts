@@ -5,6 +5,9 @@ import { getTeamRoster } from '../db/players';
 import { canManageTeam, getAllTeams, getManageableTeams } from '../db/permissions';
 import { getManagedRoster } from '../db/roster';
 
+import { AdminError } from '../db/admin';
+import { listMyTeamRequests, requestTeam } from '../db/teamRequests';
+
 export const teamRouter = Router();
 
 // GET /api/teams — every active team, for picking an opponent
@@ -41,6 +44,31 @@ teamRouter.get('/:teamId/managed-roster', requireAuth, requireRole('coach', 'adm
 });
 
 // GET /api/teams/:teamId — team hub data
+// POST /api/teams/requests — a coach asks for a team; an admin must approve it
+teamRouter.post('/requests', requireAuth, requireRole('coach'), requireApproved, async (req: Request, res: Response) => {
+  const { schoolName, city, conferenceId, seasonYear } = req.body;
+  if (typeof schoolName !== 'string' || typeof conferenceId !== 'string') {
+    return res.status(400).json({ error: 'schoolName and conferenceId required' });
+  }
+  try {
+    return res.status(201).json(await requestTeam(req.user!.id, { schoolName, city, conferenceId, seasonYear: Number(seasonYear) }));
+  } catch (err) {
+    if (err instanceof AdminError) return res.status(400).json({ error: err.message });
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// GET /api/teams/requests/mine
+teamRouter.get('/requests/mine', requireAuth, requireRole('coach'), async (req: Request, res: Response) => {
+  try {
+    return res.json(await listMyTeamRequests(req.user!.id));
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
 teamRouter.get('/:teamId', async (req: Request, res: Response) => {
   const { teamId } = req.params;
   try {

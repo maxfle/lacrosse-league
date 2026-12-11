@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/pool';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { sendCoachApprovalResult } from '../utils/email';
+import { decideTeamRequest, listPendingTeamRequests } from '../db/teamRequests';
 import { AdminError, promoteToAdmin, saveRecruitingPeriod, searchUsers } from '../db/admin';
 
 export const adminRouter = Router();
@@ -51,6 +52,30 @@ adminRouter.post('/approve-coach', async (req: Request, res: Response) => {
     if (result.rows.length === 0) return res.status(404).json({ error: 'Coach not found' });
     await sendCoachApprovalResult(result.rows[0].email, approved);
     return res.json({ success: true });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// GET /api/admin/team-requests — coaches waiting for a team to be approved
+adminRouter.get('/team-requests', async (_req: Request, res: Response) => {
+  try {
+    return res.json(await listPendingTeamRequests());
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// POST /api/admin/team-requests/:requestId — { approved: boolean }
+adminRouter.post('/team-requests/:requestId', async (req: Request, res: Response) => {
+  if (typeof req.body.approved !== 'boolean') return res.status(400).json({ error: 'approved (true or false) required' });
+  try {
+    const result = await decideTeamRequest(req.user!.id, req.params.requestId, req.body.approved);
+    if (result === 'not_found') return res.status(404).json({ error: 'Request not found' });
+    if (result === 'already_decided') return res.status(409).json({ error: 'This request was already decided' });
+    return res.json(result);
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Server error' });

@@ -357,3 +357,20 @@ CREATE INDEX IF NOT EXISTS idx_teams_program ON teams(program_id);
 CREATE INDEX IF NOT EXISTS idx_teams_conference ON teams(conference_id);
 CREATE INDEX IF NOT EXISTS idx_articles_status ON articles(status);
 CREATE INDEX IF NOT EXISTS idx_scoring_events_game ON scoring_events(game_id);
+
+-- ============================================================
+-- TEAM REQUESTS: coaches ask for a team, an admin approves it
+-- ============================================================
+CREATE TABLE IF NOT EXISTS team_requests (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  requested_by UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  school_name VARCHAR(255) NOT NULL,
+  city VARCHAR(100),
+  conference_id UUID NOT NULL REFERENCES conferences(id) ON DELETE CASCADE,
+  season_year INT NOT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+  decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  decided_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_team_requests_status ON team_requests(status);
