@@ -2,12 +2,10 @@ import { useEffect, useState } from 'react';
 import {
   Box, Container, Typography, Grid, Card, CardContent,
   CardMedia, CardActionArea, Select, MenuItem, FormControl,
-  InputLabel, IconButton, Chip, Skeleton, Divider, Paper,
+  InputLabel, IconButton, Skeleton, Divider, Paper,
 } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
-import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 
@@ -142,81 +140,6 @@ function ScoreTicker({
   );
 }
 
-interface LaxRankingRow {
-  ranking: number;
-  name: string;
-  wins: number;
-  losses: number;
-  rating: number;
-  logo_large_url?: string;
-}
-
-function ArizonaRankingsWidget() {
-  const [rows, setRows] = useState<LaxRankingRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [unavailable, setUnavailable] = useState(false);
-
-  useEffect(() => {
-    api.get('/proxy/laxnumbers/ratings?y=2026&v=3013')
-      .then((r) => setRows(Array.isArray(r.data) ? r.data : []))
-      .catch(() => { setRows([]); setUnavailable(true); })
-      .finally(() => setLoading(false));
-  }, []);
-
-  const ranked = [...rows].sort((a, b) => a.ranking - b.ranking);
-
-  return (
-    <Card variant="outlined" sx={{ height: '100%' }}>
-      <Box sx={{ px: 2, pt: 2, pb: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-        <EmojiEventsIcon color="warning" fontSize="small" />
-        <Typography variant="subtitle1" fontWeight={700}>AZ Rankings</Typography>
-        <Chip
-          icon={<OpenInNewIcon sx={{ fontSize: '0.75rem !important' }} />}
-          label="laxnumbers.com"
-          component="a"
-          href="https://laxnumbers.com/ratings.php?y=2026&v=3013"
-          target="_blank"
-          rel="noopener noreferrer"
-          clickable
-          size="small"
-          variant="outlined"
-          sx={{ ml: 'auto', fontSize: '0.7rem' }}
-        />
-      </Box>
-      <Divider />
-      <Box sx={{ maxHeight: 440, overflowY: 'auto' }}>
-        {loading ? (
-          Array.from({ length: 8 }).map((_, i) => (
-            <Skeleton key={i} height={36} sx={{ mx: 2 }} />
-          ))
-        ) : ranked.length === 0 ? (
-          <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>{unavailable ? 'Rankings are unavailable right now. Use the laxnumbers.com link above.' : 'No data'}</Typography>
-        ) : (
-          ranked.map((row, i) => (
-            <Box key={row.ranking}>
-              <Box sx={{ display: 'flex', alignItems: 'center', px: 2, py: 0.75, gap: 1.5 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ minWidth: 18, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                  {row.ranking}
-                </Typography>
-                {row.logo_large_url && (
-                  <Box component="img" src={row.logo_large_url} alt="" sx={{ width: 20, height: 20, objectFit: 'contain', flexShrink: 0 }} />
-                )}
-                <Typography variant="body2" sx={{ flex: 1, fontWeight: i < 3 ? 700 : 400 }} noWrap>
-                  {row.name}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ minWidth: 40, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                  {row.wins}–{row.losses}
-                </Typography>
-              </Box>
-              {i < ranked.length - 1 && <Divider />}
-            </Box>
-          ))
-        )}
-      </Box>
-    </Card>
-  );
-}
-
 export default function HomePage() {
   const [recentLevel, setRecentLevel] = useState('upper');
   const [upcomingLevel, setUpcomingLevel] = useState('upper');
@@ -279,7 +202,7 @@ export default function HomePage() {
         {/* News & Rankings Row */}
         <Grid container spacing={3} sx={{ mb: 4 }}>
           {/* Article Slider — 8/12 */}
-          <Grid item xs={12} md={8}>
+          <Grid item xs={12} md={12}>
             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
               <Typography variant="h5" fontWeight={700}>News & Updates</Typography>
               <Box sx={{ ml: 'auto', display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -315,12 +238,6 @@ export default function HomePage() {
                 ))}
               </Grid>
             </Box>
-          </Grid>
-
-          {/* Rankings Widget — 4/12 */}
-          <Grid item xs={12} md={4}>
-            <Typography variant="h5" fontWeight={700} mb={2}>AZ Rankings</Typography>
-            <ArizonaRankingsWidget />
           </Grid>
         </Grid>
       </Container>

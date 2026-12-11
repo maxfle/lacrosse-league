@@ -64,6 +64,16 @@ export default function TeamPage() {
           <Chip label={team.conference_name} color="primary" size="small" />
           <Chip label={team.conference_level === 'jv' ? 'JV' : 'Varsity'} variant="outlined" size="small" />
           <Chip label={`${team.season_year} Season`} variant="outlined" size="small" />
+          <Chip
+            label={`LaxNumbers ${team.season_year}`}
+            component="a"
+            href={`https://laxnumbers.com/ratings.php?y=${team.season_year}&v=3013`}
+            target="_blank"
+            rel="noopener noreferrer"
+            clickable
+            variant="outlined"
+            size="small"
+          />
         </Box>
       </Box>
 

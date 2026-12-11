@@ -38,6 +38,14 @@ describe('TeamPage', () => {
     vi.clearAllMocks();
   });
 
+  it('links to LaxNumbers for the team\'s season, opening in a new tab', async () => {
+    open();
+    const link = await screen.findByRole('link', { name: /laxnumbers.*2026/i });
+    expect(link.getAttribute('href')).toBe('https://laxnumbers.com/ratings.php?y=2026&v=3013');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+  });
+
   it('says so when there are no stat leaders yet', async () => {
     open();
     expect(await screen.findByText(/no stats recorded yet/i)).toBeTruthy();
