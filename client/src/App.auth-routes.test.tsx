@@ -32,6 +32,19 @@ describe('links sent by email', () => {
     vi.clearAllMocks();
   });
 
+  it('shows a public recruitment profile to a visitor who is not logged in', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: {
+        first_name: 'Alex', last_name: 'Sample', is_public: true, commitment_status: 'uncommitted',
+        isOwner: false, canManage: false, exists: true, highlightLinks: [],
+      },
+    });
+    open('/recruitment/p1');
+
+    expect(await screen.findByText('Alex Sample')).toBeTruthy();
+    expect(screen.queryByLabelText(/email/i)).toBeNull(); // not bounced to the login form
+  });
+
   it('verifies the email token once', async () => {
     open('/verify-email?token=abc');
 

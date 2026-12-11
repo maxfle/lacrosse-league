@@ -27,6 +27,14 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   })(req, res, next);
 }
 
+/** Signs the user in when a valid token is sent, but lets visitors without one through. */
+export function optionalAuth(req: Request, res: Response, next: NextFunction) {
+  passport.authenticate('jwt', { session: false }, (_err: Error, user: AuthUser | false) => {
+    if (user) req.user = user;
+    next();
+  })(req, res, next);
+}
+
 export function requireRole(...roles: AuthUser['role'][]) {
   return (req: Request, res: Response, next: NextFunction) => {
     if (!req.user) return res.status(401).json({ error: 'Unauthorized' });

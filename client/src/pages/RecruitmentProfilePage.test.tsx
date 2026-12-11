@@ -40,6 +40,24 @@ describe('RecruitmentProfilePage', () => {
     );
   });
 
+  it('makes the coach wait for the player to ask before offering Make Public', async () => {
+    open({ ...blank, isOwner: false, canManage: true, exists: true, is_public: false, public_requested: false });
+    const button = await screen.findByRole('button', { name: /make public/i });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/waiting for .* to ask/i)).toBeTruthy();
+  });
+
+  it('lets the coach approve once the player has asked', async () => {
+    open({ ...blank, isOwner: false, canManage: true, exists: true, is_public: false, public_requested: true });
+    const button = await screen.findByRole('button', { name: /make public/i });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('tells the player their request is waiting for the coach', async () => {
+    open({ ...blank, exists: true, is_public: false, public_requested: true });
+    expect(await screen.findByText(/waiting for your coach/i)).toBeTruthy();
+  });
+
   it("offers no editing on someone else's profile", async () => {
     open({ ...blank, isOwner: false, exists: true, is_public: true });
 

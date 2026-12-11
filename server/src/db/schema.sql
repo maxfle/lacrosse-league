@@ -319,6 +319,8 @@ CREATE TABLE IF NOT EXISTS recruitment_profiles (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE recruitment_profiles ADD COLUMN IF NOT EXISTS public_requested BOOLEAN NOT NULL DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS highlight_links (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   recruitment_profile_id UUID NOT NULL REFERENCES recruitment_profiles(id) ON DELETE CASCADE,

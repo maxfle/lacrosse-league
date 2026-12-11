@@ -14,6 +14,7 @@ interface Profile {
   first_name: string;
   last_name: string;
   is_public: boolean;
+  public_requested?: boolean;
   commitment_status: string;
   committed_to?: string | null;
   gpa?: string | null;
@@ -148,14 +149,22 @@ export default function RecruitmentProfilePage() {
             color={COMMITMENT_COLORS[profile.commitment_status]}
           />
           {profile.canManage && profile.exists && (
-            <Button size="small" variant="outlined" onClick={toggleVisibility}>
+            <Button
+              size="small" variant="outlined" onClick={toggleVisibility}
+              disabled={!profile.is_public && !profile.public_requested}
+            >
               {profile.is_public ? 'Make Private' : 'Make Public'}
             </Button>
           )}
+          {profile.canManage && profile.exists && !profile.is_public && !profile.public_requested && (
+            <Typography variant="caption" color="text.secondary">
+              Waiting for {profile.first_name} to ask for this to be public.
+            </Typography>
+          )}
           {profile.isOwner && profile.exists && !profile.is_public && (
-            <Button size="small" variant="outlined" onClick={requestPublic}>
-              Request Public
-            </Button>
+            profile.public_requested
+              ? <Typography variant="caption" color="text.secondary">Waiting for your coach to approve.</Typography>
+              : <Button size="small" variant="outlined" onClick={requestPublic}>Request Public</Button>
           )}
           {profile.isOwner && profile.exists && (
             <Button size="small" variant="contained" onClick={() => setEditing(!editing)}>

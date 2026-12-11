@@ -57,14 +57,8 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/recruitment/:playerId"
-          element={
-            <ProtectedRoute roles={['player', 'coach', 'admin', 'super_admin']}>
-              <RecruitmentProfilePage />
-            </ProtectedRoute>
-          }
-        />
+        {/* Public on purpose: college coaches need no account to see a profile a player and coach approved. */}
+        <Route path="/recruitment/:playerId" element={<RecruitmentProfilePage />} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

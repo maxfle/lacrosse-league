@@ -25,15 +25,16 @@ const ownsPlayer = async (userId: string, playerId: string) =>
   (await pool.query('SELECT 1 FROM players WHERE id = $1 AND user_id = $2', [playerId, userId])).rows.length > 0;
 
 /** The owner gets a blank profile (exists: false) before their first save. */
-export async function getRecruitmentProfile(actor: Actor, playerId: string) {
+export async function getRecruitmentProfile(actor: Actor | null, playerId: string) {
   const player = (await pool.query<{ first_name: string; last_name: string; user_id: string | null }>(
     'SELECT first_name, last_name, user_id FROM players WHERE id = $1',
     [playerId]
   )).rows[0];
   if (!player) return 'not_found' as const;
 
-  const isOwner = player.user_id === actor.id;
-  const canManage = await canManagePlayer(actor, playerId);
+  // actor is null for visitors without an account; they only ever see public profiles.
+  const isOwner = actor !== null && player.user_id === actor.id;
+  const canManage = actor !== null && (await canManagePlayer(actor, playerId));
   const stored = (await pool.query<Record<string, unknown>>(
     'SELECT * FROM recruitment_profiles WHERE player_id = $1',
     [playerId]
@@ -113,4 +114,43 @@ export async function addHighlightLink(userId: string, playerId: string, url: st
     [playerId, userId, url, text(label)]
   );
   return result.rows[0] ?? null;
+}
+
+/** The player asks for their profile to go public. Returns who to tell, null if they do not own the player. */
+export async function requestPublic(userId: string, playerId: string) {
+  if (!(await ownsPlayer(userId, playerId))) return null;
+  const updated = await pool.query<{ first_name: string; last_name: string }>(
+    `UPDATE recruitment_profiles rp SET public_requested = true, updated_at = NOW()
+     FROM players pl WHERE rp.player_id = pl.id AND pl.id = $1
+     RETURNING pl.first_name, pl.last_name`,
+    [playerId]
+  );
+  if (updated.rows.length === 0) return 'no_profile' as const;
+  const coaches = await pool.query<{ email: string; is_head_coach: boolean }>(
+    `SELECT u.email, pc.is_head_coach FROM players pl
+     JOIN program_coaches pc ON pc.program_id = pl.program_id
+     JOIN users u ON u.id = pc.user_id WHERE pl.id = $1`,
+    [playerId]
+  );
+  const heads = coaches.rows.filter((c) => c.is_head_coach);
+  return {
+    name: `${updated.rows[0].first_name} ${updated.rows[0].last_name}`,
+    coachEmails: (heads.length ? heads : coaches.rows).map((c) => c.email),
+  };
+}
+
+/** A profile goes public only when the player asked and a coach approves. Making it private clears the request. */
+export async function setVisibility(actor: Actor, playerId: string, isPublic: boolean) {
+  if (!(await canManagePlayer(actor, playerId))) return 'forbidden' as const;
+  const stored = (await pool.query<{ public_requested: boolean }>(
+    'SELECT public_requested FROM recruitment_profiles WHERE player_id = $1', [playerId]
+  )).rows[0];
+  if (!stored) return 'not_found' as const;
+  if (isPublic && !stored.public_requested) return 'not_requested' as const;
+  const result = await pool.query(
+    `UPDATE recruitment_profiles SET is_public = $2, public_requested = $2, updated_at = NOW()
+     WHERE player_id = $1 RETURNING *`,
+    [playerId, isPublic]
+  );
+  return result.rows[0] as { is_public: boolean };
 }
