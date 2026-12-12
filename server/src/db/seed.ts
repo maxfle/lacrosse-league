@@ -1,19 +1,27 @@
 import bcrypt from 'bcryptjs';
 import { pool } from './pool';
+import { passwordProblem } from './users';
 
 async function seed() {
+  // The super admin's login comes from the environment, never from the code.
+  const email = (process.env.SUPER_ADMIN_EMAIL || '').trim().toLowerCase();
+  const password = process.env.SUPER_ADMIN_PASSWORD || '';
+  if (!email) throw new Error('Set SUPER_ADMIN_EMAIL to seed the super admin');
+  const problem = passwordProblem(password);
+  if (problem) throw new Error(`SUPER_ADMIN_PASSWORD: ${problem}`);
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
     // Super admin
-    const passwordHash = await bcrypt.hash('changeme123', 12);
+    const passwordHash = await bcrypt.hash(password, 12);
     const adminResult = await client.query(
       `INSERT INTO users (email, password_hash, first_name, last_name, role, is_verified, is_approved)
-       VALUES ('admin@lacrosseleague.com', $1, 'League', 'Admin', 'super_admin', true, true)
-       ON CONFLICT (email) DO UPDATE SET password_hash=$1
+       VALUES ($1, $2, 'League', 'Admin', 'super_admin', true, true)
+       ON CONFLICT (email) DO UPDATE SET password_hash=$2
        RETURNING id`,
-      [passwordHash]
+      [email, passwordHash]
     );
     const adminId = adminResult.rows[0].id;
 
@@ -66,7 +74,7 @@ async function seed() {
 
     await client.query('COMMIT');
     console.log('Seed completed successfully.');
-    console.log('Super admin login: admin@lacrosseleague.com / changeme123');
+    console.log(`Super admin ready: ${email}`);
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('Seed failed:', err);
@@ -77,4 +85,7 @@ async function seed() {
   }
 }
 
-seed();
+seed().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});
