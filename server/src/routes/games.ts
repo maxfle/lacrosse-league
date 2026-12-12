@@ -117,7 +117,7 @@ gameRouter.post('/', requireAuth, requireRole('coach', 'admin', 'super_admin'), 
 gameRouter.get('/:gameId/team-stats/:teamId', requireAuth, requireRole('coach', 'admin', 'super_admin'), requireApproved, async (req: Request, res: Response) => {
   try {
     const stats = await getGameStatsForTeam(req.user!, req.params.gameId, req.params.teamId);
-    if (stats === 'forbidden') return res.status(403).json({ error: 'Forbidden' });
+    if (stats === 'forbidden') return res.status(403).json({ error: 'You do not manage this team' });
     return res.json(stats);
   } catch (err) {
     console.error(err);

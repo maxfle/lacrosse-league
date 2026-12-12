@@ -95,7 +95,7 @@ teamRouter.delete('/:teamId/roster/:playerId', requireAuth, requireRole('coach',
   try {
     const result = await removeFromRoster(req.user!, req.params.teamId, req.params.playerId);
     if (result === 'not_found') return res.status(404).json({ error: 'Player is not on this roster' });
-    if (result === 'forbidden') return res.status(403).json({ error: 'Forbidden' });
+    if (result === 'forbidden') return res.status(403).json({ error: 'You do not manage this team' });
     return res.status(204).end();
   } catch (err) {
     console.error(err);

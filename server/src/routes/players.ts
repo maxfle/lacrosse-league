@@ -74,13 +74,23 @@ playerRouter.patch('/:playerId', requireAuth, requireRole('coach', 'admin', 'sup
   try {
     const result = await updatePlayer(req.user!, req.params.playerId, { first_name, last_name, jersey_number, position, grad_year });
     if (result === 'not_found') return res.status(404).json({ error: 'Player not found' });
-    if (result === 'forbidden') return res.status(403).json({ error: 'Forbidden' });
+    if (result === 'forbidden') return res.status(403).json({ error: 'You do not manage this player' });
     return res.json(result);
   } catch (err) {
     if (err instanceof AdminError) return res.status(400).json({ error: err.message });
     console.error(err);
     return res.status(500).json({ error: 'Server error' });
   }
+});
+
+// Must come before '/:playerId', which would otherwise swallow 'csv-template' as an id.
+// GET /api/players/csv-template — download blank CSV template
+playerRouter.get('/csv-template', requireAuth, requireRole('coach', 'admin', 'super_admin'), (_req: Request, res: Response) => {
+  const headers = 'first_name,last_name,jersey_number,position,grad_year,email\n';
+  const example = 'John,Smith,22,attack,2026,jsmith@example.com\n';
+  res.setHeader('Content-Type', 'text/csv');
+  res.setHeader('Content-Disposition', 'attachment; filename="roster_template.csv"');
+  return res.send(headers + example);
 });
 
 playerRouter.get('/:playerId', async (req: Request, res: Response) => {
@@ -159,12 +169,3 @@ playerRouter.post(
     }
   }
 );
-
-// GET /api/players/csv-template — download blank CSV template
-playerRouter.get('/csv-template', requireAuth, requireRole('coach', 'admin', 'super_admin'), (_req: Request, res: Response) => {
-  const headers = 'first_name,last_name,jersey_number,position,grad_year,email\n';
-  const example = 'John,Smith,22,attack,2026,jsmith@example.com\n';
-  res.setHeader('Content-Type', 'text/csv');
-  res.setHeader('Content-Disposition', 'attachment; filename="roster_template.csv"');
-  return res.send(headers + example);
-});
