@@ -237,18 +237,8 @@ CREATE TABLE IF NOT EXISTS penalties (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Scoring summary (for game detail page chronological goal log)
-CREATE TABLE IF NOT EXISTS scoring_events (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  game_id UUID NOT NULL REFERENCES games(id) ON DELETE CASCADE,
-  scorer_id UUID NOT NULL REFERENCES players(id) ON DELETE CASCADE,
-  assist_id UUID REFERENCES players(id) ON DELETE SET NULL,
-  team_id UUID NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
-  quarter INT NOT NULL CHECK (quarter >= 1),
-  is_man_up BOOLEAN NOT NULL DEFAULT false,
-  is_man_down BOOLEAN NOT NULL DEFAULT false,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+-- The per-goal log was dropped: coaches enter per-player totals instead.
+DROP TABLE IF EXISTS scoring_events;
 
 -- ============================================================
 -- ARTICLES
@@ -358,7 +348,6 @@ CREATE INDEX IF NOT EXISTS idx_players_program ON players(program_id);
 CREATE INDEX IF NOT EXISTS idx_teams_program ON teams(program_id);
 CREATE INDEX IF NOT EXISTS idx_teams_conference ON teams(conference_id);
 CREATE INDEX IF NOT EXISTS idx_articles_status ON articles(status);
-CREATE INDEX IF NOT EXISTS idx_scoring_events_game ON scoring_events(game_id);
 
 -- ============================================================
 -- TEAM REQUESTS: coaches ask for a team, an admin approves it

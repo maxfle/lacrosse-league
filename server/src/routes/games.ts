@@ -26,7 +26,7 @@ for (const kind of ['recent', 'upcoming'] as const) {
 gameRouter.get('/:gameId', async (req: Request, res: Response) => {
   const { gameId } = req.params;
   try {
-    const [gameResult, periodsResult, statsResult, scoringResult] = await Promise.all([
+    const [gameResult, periodsResult, statsResult] = await Promise.all([
       pool.query(
         `SELECT g.*,
           hp.school_name AS home_team_name,
@@ -49,18 +49,6 @@ gameRouter.get('/:gameId', async (req: Request, res: Response) => {
          JOIN players pl ON pl.id = pgs.player_id
          WHERE pgs.game_id = $1
          ORDER BY pl.jersey_number::int`,
-        [gameId]
-      ),
-      pool.query(
-        `SELECT se.*, se.quarter,
-          s.first_name AS scorer_first, s.last_name AS scorer_last,
-          a.first_name AS assist_first, a.last_name AS assist_last,
-          se.team_id
-         FROM scoring_events se
-         JOIN players s ON s.id = se.scorer_id
-         LEFT JOIN players a ON a.id = se.assist_id
-         WHERE se.game_id = $1
-         ORDER BY se.quarter, se.created_at`,
         [gameId]
       ),
     ]);
@@ -94,7 +82,6 @@ gameRouter.get('/:gameId', async (req: Request, res: Response) => {
       game: gameResult.rows[0],
       periods: periodsResult.rows,
       playerStats: statsResult.rows,
-      scoringEvents: scoringResult.rows,
       headToHead: h2h.rows,
     });
   } catch (err) {
@@ -141,11 +128,11 @@ gameRouter.get('/:gameId/team-stats/:teamId', requireAuth, requireRole('coach', 
 // POST /api/games/:gameId/stats — coach submits game stats (full grid save)
 gameRouter.post('/:gameId/stats', requireAuth, requireRole('coach', 'admin', 'super_admin'), requireApproved, async (req: Request, res: Response) => {
   const { gameId } = req.params;
-  const { periods, playerStats, scoringEvents } = req.body;
+  const { periods, playerStats } = req.body;
 
   let editableTeams: string[];
   try {
-    const violation = await findStatsViolation(req.user!, gameId, playerStats, scoringEvents);
+    const violation = await findStatsViolation(req.user!, gameId, playerStats);
     if (violation) return res.status(403).json({ error: violation });
     editableTeams = await getEditableGameTeams(req.user!, gameId);
   } catch (err) {
@@ -206,21 +193,6 @@ gameRouter.post('/:gameId/stats', requireAuth, requireRole('coach', 'admin', 'su
             [gameId, s.player_id, s.unforced_turnovers||0]
           );
         }
-      }
-    }
-
-    // Replace this submitter's scoring events, leaving the opponent's alone
-    if (scoringEvents) {
-      await client.query(
-        'DELETE FROM scoring_events WHERE game_id = $1 AND team_id = ANY($2)',
-        [gameId, editableTeams]
-      );
-      for (const e of scoringEvents) {
-        await client.query(
-          `INSERT INTO scoring_events (game_id, scorer_id, assist_id, team_id, quarter, is_man_up, is_man_down)
-           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-          [gameId, e.scorer_id, e.assist_id||null, e.team_id, e.quarter, e.is_man_up||false, e.is_man_down||false]
-        );
       }
     }
 

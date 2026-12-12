@@ -16,10 +16,6 @@ interface PlayerStat {
   faceoffs_won: number; faceoffs_attempted: number; draw_controls: number;
   team_id: string;
 }
-interface ScoringEvent {
-  id: string; quarter: number; scorer_first: string; scorer_last: string;
-  assist_first: string | null; assist_last: string | null; team_id: string; is_man_up: boolean; is_man_down: boolean;
-}
 interface H2HGame {
   id: string; game_date: string; home_team_name: string; away_team_name: string; home_total: number; away_total: number;
 }
@@ -38,7 +34,7 @@ export default function GameDetailPage() {
   if (loading) return <Container sx={{ py: 4 }}><Skeleton variant="rectangular" height={400} /></Container>;
   if (!data) return <Container sx={{ py: 4 }}><Typography>Game not found.</Typography></Container>;
 
-  const { game, periods, playerStats, scoringEvents, headToHead } = data;
+  const { game, periods, playerStats, headToHead } = data;
   const homeTotal = periods.reduce((s: number, p: Period) => s + p.home_score, 0);
   const awayTotal = periods.reduce((s: number, p: Period) => s + p.away_score, 0);
   // A single period row means only the final score is known, so there is no quarter breakdown to show.
@@ -145,40 +141,6 @@ export default function GameDetailPage() {
 
       <Grid container spacing={3}>
         <Grid item xs={12} md={8}>
-          {/* Scoring Summary */}
-          {scoringEvents.length > 0 && (
-            <Card sx={{ mb: 3 }}>
-              <CardContent>
-                <Typography variant="h6" gutterBottom>Scoring Summary</Typography>
-                {[1, 2, 3, 4, ...Array.from({ length: Math.max(0, Math.max(...scoringEvents.map((e: ScoringEvent) => e.quarter)) - 4) }, (_, i) => i + 5)].map((q) => {
-                  const qEvents = scoringEvents.filter((e: ScoringEvent) => e.quarter === q);
-                  if (!qEvents.length) return null;
-                  return (
-                    <Box key={q} sx={{ mb: 1 }}>
-                      <Typography variant="subtitle2" color="text.secondary">{PERIOD_LABEL(q)}</Typography>
-                      {qEvents.map((e: ScoringEvent) => (
-                        <Box key={e.id} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5 }}>
-                          <Chip
-                            label={e.team_id === game.home_team_id ? game.home_team_name : game.away_team_name}
-                            size="small"
-                            color={e.team_id === game.home_team_id ? 'primary' : 'default'}
-                            sx={{ minWidth: 80 }}
-                          />
-                          <Typography variant="body2">
-                            <strong>{e.scorer_first} {e.scorer_last}</strong>
-                            {e.assist_first && ` (A: ${e.assist_first} ${e.assist_last})`}
-                            {e.is_man_up && ' 🔺 Man Up'}
-                            {e.is_man_down && ' 🔻 Man Down'}
-                          </Typography>
-                        </Box>
-                      ))}
-                    </Box>
-                  );
-                })}
-              </CardContent>
-            </Card>
-          )}
-
           {/* Box scores */}
           <Typography variant="h6" gutterBottom>{game.home_team_name}</Typography>
           <StatTable stats={homeStats} />

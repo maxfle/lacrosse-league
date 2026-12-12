@@ -65,7 +65,6 @@ export async function getManageableTeams(actor: Actor): Promise<TeamSummary[]> {
 }
 
 export interface StatEntry { player_id: string; team_id: string; }
-export interface ScoringEntry { scorer_id: string; assist_id?: string | null; team_id: string; }
 
 /** The teams in this game that the actor may enter stats for. */
 export async function getEditableGameTeams(actor: Actor, gameId: string): Promise<string[]> {
@@ -85,19 +84,13 @@ export async function getEditableGameTeams(actor: Actor, gameId: string): Promis
 export async function findStatsViolation(
   actor: Actor,
   gameId: string,
-  playerStats: StatEntry[] = [],
-  scoringEvents: ScoringEntry[] = []
+  playerStats: StatEntry[] = []
 ): Promise<string | null> {
   const teams = await getEditableGameTeams(actor, gameId);
   if (teams.length === 0) return 'Not authorized for this game';
   if (isAdmin(actor)) return null;
 
-  const claims = [
-    ...playerStats.map((s) => ({ teamId: s.team_id, playerId: s.player_id })),
-    ...scoringEvents.flatMap((e) =>
-      [e.scorer_id, e.assist_id].filter(Boolean).map((playerId) => ({ teamId: e.team_id, playerId }))
-    ),
-  ];
+  const claims = playerStats.map((s) => ({ teamId: s.team_id, playerId: s.player_id }));
   if (claims.length === 0) return null;
 
   const roster = await pool.query<{ team_id: string; player_id: string }>(

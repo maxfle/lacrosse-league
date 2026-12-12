@@ -15,7 +15,7 @@ const open = (playerStats: object[] = [], periods = [{ period_number: 1, home_sc
   vi.mocked(api.get).mockResolvedValue({
     data: {
       game, periods,
-      playerStats, scoringEvents: [], headToHead: [],
+      playerStats, headToHead: [],
     },
   });
   render(
