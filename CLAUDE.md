@@ -24,9 +24,10 @@ and documented. Max needs to understand and be able to explain every change, so:
 - `npm install` at the root installs both workspaces
 - `npm run dev` runs server and client together
 - `npm run db:migrate --workspace=server` applies `server/src/db/schema.sql`
-- `npm run db:seed --workspace=server` seeds a super admin and starter articles
-- Arizona game data: `cd server && node -r ts-node/register src/db/seed_arizona.ts`
-  (no npm script yet)
+- `npm run db:seed --workspace=server` seeds a super admin (from SUPER_ADMIN_EMAIL and
+  SUPER_ADMIN_PASSWORD) and starter articles
+- Arizona game data: `npm run db:seed:arizona --workspace=server`; `db:seed:test-accounts` adds
+  fake local logins (needs SEED_TEST_PASSWORD)
 
 ## Environment
 Server config lives in `server/.env`. Never commit it. Required: DATABASE_URL, JWT_SECRET,
@@ -35,20 +36,21 @@ SMTP_PORT, SMTP_USER, SMTP_PASS, EMAIL_FROM, CLIENT_URL, PORT, NODE_ENV.
 The client uses no env vars.
 
 ## Current state (Dec 2026)
-v1 was scaffolded with Claude Code in May 2026 as a single commit and has not been
-verified end to end. No tests, README, or CI, and it isn't deployed.
+v1 was scaffolded with Claude Code in May 2026, then run, punch-listed, fixed and tested (see
+`PUNCHLIST.md`). It has server tests (Vitest + Supertest, real Postgres), client tests (Vitest +
+React Testing Library) and GitHub Actions CI. It is not deployed yet and has no README.
 
-## Known issues
-- `.gitignore` excludes `.env.example`, so the repo has no example config. Remove that
-  line and commit the example file with no real values.
-- `schema.sql` uses plain `CREATE TABLE` (19 tables, none `IF NOT EXISTS`), so the
-  migration fails if run twice. Make it re-runnable.
-- `server/src/index.ts` calls `app.listen()` on import, which blocks Supertest. Split it
-  into `app.ts` (builds and exports the app) and `server.ts` (starts listening).
-- The laxnumbers proxy routes put request params straight into the upstream URL.
-  Validate and encode them.
-- `seed.ts` creates a super admin. Its password must come from an env var before deploy.
-- `seed_arizona.ts` needs an npm script.
+## Testing
+- Server tests run against the database in `DATABASE_URL` using throwaway fixtures
+  (`server/src/test/fixtures.ts`); they must also pass on an empty, migrated database, as in CI.
+- Business rules live in `server/src/db/*.ts` and are unit tested; `routes/access.test.ts` checks
+  which role each URL requires. Add new protected routes to its table.
+- `server/src/app.ts` builds the Express app; `server/src/server.ts` starts listening.
+
+## Known issues / before deploy
+- `seed.ts` needs SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD set (done in code; set real values
+  on Railway).
+- Team pages link to LaxNumbers' season ratings page, not each team's own page.
 
 ## Plan, in order
 1. **Run it and write a punch list.** Local Postgres (Docker is fine), `server/.env`,
